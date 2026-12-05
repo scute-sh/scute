@@ -551,6 +551,31 @@ mod r11_jumps {
 
         assert_evidence(&outline, ["3 R11 fundamental +1 break 2 (2 levels)"]);
     }
+
+    #[test]
+    fn scores_value_a_jump_carries_as_code_at_the_jump_level() {
+        // break 'outer if ready { 1 } else { 2 }
+        let value = if_((3, 20)).else_block((3, 40), []);
+        let outline = file([
+            function("find", 1).body([loop_("loop", 2).body([jump_to_label(
+                3,
+                "break 'outer",
+                "outer",
+            )
+            .header([value])])]),
+        ]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R6 structural +1 loop",
+                "3 R11 fundamental +1 break 'outer (label outer)",
+                "3 R6 structural +1 if",
+                "3 R6 nesting +1 if (loop body @2)",
+                "3 R7 hybrid +1 else",
+            ],
+        );
+    }
 }
 
 mod r12_recursion {

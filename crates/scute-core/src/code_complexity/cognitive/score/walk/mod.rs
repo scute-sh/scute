@@ -97,7 +97,10 @@ impl Walk<'_> {
                 else_clause,
             } => self.try_(&element.rest, catches, else_clause.as_ref()),
             Kind::Logical { .. } => self.logical(id),
-            Kind::Jump { keyword, target } => self.jump(keyword, target),
+            Kind::Jump { keyword, target } => {
+                self.jump(keyword, target);
+                self.region(&element.rest);
+            }
             Kind::Call { mark, candidates } => {
                 self.region(&element.rest);
                 self.call(mark, candidates);

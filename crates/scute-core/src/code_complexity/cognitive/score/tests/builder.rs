@@ -384,13 +384,13 @@ impl Node {
     }
 
     /// An `else` holding a block of `nodes`.
-    pub fn else_block(self, line: u32, nodes: impl IntoIterator<Item = Node>) -> Self {
-        self.else_part(Some(mark(line, "else")), true, vec![block(nodes)])
+    pub fn else_block(self, at: impl Into<At>, nodes: impl IntoIterator<Item = Node>) -> Self {
+        self.else_part(Some(mark(at, "else")), true, vec![block(nodes)])
     }
 
     /// An `else` holding only `conditional`, with no block around it.
-    pub fn else_if(self, line: u32, conditional: Node) -> Self {
-        self.else_part(Some(mark(line, "else")), false, vec![conditional])
+    pub fn else_if(self, at: impl Into<At>, conditional: Node) -> Self {
+        self.else_part(Some(mark(at, "else")), false, vec![conditional])
     }
 
     /// An else-if spelled with one keyword: an else part with no keyword of its own.
@@ -399,8 +399,8 @@ impl Node {
     }
 
     /// An `else` holding `nodes` with no block around them.
-    pub fn else_(self, line: u32, nodes: impl IntoIterator<Item = Node>) -> Self {
-        self.else_written(line, "else", nodes)
+    pub fn else_(self, at: impl Into<At>, nodes: impl IntoIterator<Item = Node>) -> Self {
+        self.else_written(at, "else", nodes)
     }
 
     /// An else part spelled `keyword` (`ELSE`), holding `nodes` with no block around them.
