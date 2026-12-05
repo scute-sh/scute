@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.10](https://github.com/scute-sh/scute/compare/scute-test-utils-v0.0.9...scute-test-utils-v0.0.10) - 2026-12-05
+
+### Other
+
+- *(harness)* find the scute binary wherever Cargo builds it ([#185](https://github.com/scute-sh/scute/pull/185))
+
 ## [0.0.9](https://github.com/scute-sh/scute/compare/scute-test-utils-v0.0.8...scute-test-utils-v0.0.9) - 2026-11-10
 
 ### Added
