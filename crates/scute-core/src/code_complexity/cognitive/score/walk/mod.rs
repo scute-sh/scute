@@ -29,7 +29,7 @@ pub struct Scored {
     /// Where its name is written.
     pub location: Position,
     /// Where the function itself starts.
-    pub start: usize,
+    pub start: Position,
 }
 
 pub struct Walked {
@@ -55,10 +55,7 @@ pub fn walk(outline: &Outline) -> Result<Walked, MalformedOutline> {
         outline,
         reached: vec![false; outline.elements.len()],
         pending: vec![Step::Visit(outline.root)],
-        levels: Levels::default(),
-        enclosing: Stack::new(),
-        owner: None,
-        groupings: Stack::new(),
+        scope: Scope::default(),
         walked: Walked {
             scored: vec![],
             functions: HashMap::new(),
@@ -75,17 +72,9 @@ pub fn walk(outline: &Outline) -> Result<Walked, MalformedOutline> {
 /// What's left to do, in the order it's taken off the stack.
 enum Step<'o> {
     Visit(ElementId),
-    /// Enters a region one level deeper.
-    Enter(Level),
-    /// Leaves for the levels around a region.
-    Restore(Levels),
-    /// Leaves a function for the functions around it.
-    Leave {
-        enclosing: Stack<FunctionId>,
-        owner: Option<FunctionId>,
-    },
-    /// Leaves a named grouping outside every function.
-    LeaveGrouping(Stack<String>),
+    /// Puts the steps after it in a scope: a region, a function or a named grouping begins, or
+    /// one ends and the walk is back in the scope around it.
+    SetScope(Scope),
     /// Reads a conditional's else part, once its condition and branch are done.
     ElsePart {
         else_part: &'o ElsePart<ElementId, Mark>,
@@ -98,39 +87,50 @@ struct Walk<'o> {
     /// Which elements the walk has reached, so none is reached twice.
     reached: Vec<bool>,
     pending: Vec<Step<'o>>,
+    scope: Scope,
+    walked: Walked,
+}
+
+/// What surrounds the current element. A handler that changes it returns the new scope as the
+/// first of its steps and the scope around it as the last, so a change takes effect when the
+/// steps it covers run, and ends with them.
+#[derive(Clone, Default)]
+struct Scope {
     /// The levels around the current element, inside its scored function.
     levels: Levels,
     /// The functions enclosing the current element, innermost on top.
     enclosing: Stack<FunctionId>,
     /// The scored function that owns what the walk charges: the outermost enclosing function.
     owner: Option<FunctionId>,
-    /// The names of the named groupings around the current element, outside every function.
+    /// The names of the named groupings around the current element, outside every function,
+    /// innermost on top.
     groupings: Stack<String>,
-    walked: Walked,
+}
+
+impl Scope {
+    /// No function encloses the current element: nothing is charged and nothing nests.
+    fn outside_functions(&self) -> bool {
+        self.owner.is_none()
+    }
+
+    /// This scope, one level deeper.
+    fn within(&self, level: Level) -> Self {
+        Self {
+            levels: self.levels.within(level),
+            ..self.clone()
+        }
+    }
 }
 
 impl<'o> Walk<'o> {
     fn take(&mut self, step: Step<'o>) -> Result<(), MalformedOutline> {
         let steps = match step {
             Step::Visit(id) => self.visit(id)?,
-            Step::Enter(level) => {
-                self.levels = self.levels.within(level);
+            Step::SetScope(scope) => {
+                self.scope = scope;
                 vec![]
             }
-            Step::Restore(levels) => {
-                self.levels = levels;
-                vec![]
-            }
-            Step::Leave { enclosing, owner } => {
-                self.enclosing = enclosing;
-                self.owner = owner;
-                vec![]
-            }
-            Step::LeaveGrouping(around) => {
-                self.groupings = around;
-                vec![]
-            }
-            Step::ElsePart { else_part, keyword } => self.else_part(else_part, keyword)?,
+            Step::ElsePart { else_part, keyword } => self.continue_chain(else_part, keyword)?,
         };
         self.pending.extend(steps.into_iter().rev());
         Ok(())
@@ -180,7 +180,8 @@ impl<'o> Walk<'o> {
 
     /// A function no function encloses is scored, reported under the named groupings around
     /// it, and owns everything it encloses. Any other function opens a level for its body.
-    /// Either way, its header sits at the level around it.
+    /// Either way, its header sits at the level around it, and the function makes the calls
+    /// written in it, its header's included.
     fn function(
         &mut self,
         f: FunctionId,
@@ -188,38 +189,45 @@ impl<'o> Walk<'o> {
         plain: &'o [ElementId],
     ) -> Vec<Step<'o>> {
         let name = Name::of_function(&function.naming, &function.mark);
-        let leave = Step::Leave {
-            enclosing: self.enclosing.clone(),
-            owner: self.owner,
+        let around = self.scope.clone();
+        let mut header = Scope {
+            enclosing: around.enclosing.push(f),
+            ..around.clone()
         };
-        let body = if self.owner.is_none() {
+        let body = if around.outside_functions() {
             self.walked.scored.push(Scored {
                 id: f,
-                name: ReportedName::new(self.groupings.clone(), name.text.clone()),
+                name: ReportedName::new(around.groupings.clone(), name.text.clone()),
                 location: name.at,
-                start: function.mark.at.byte,
+                start: function.mark.at,
             });
-            self.owner = Some(f);
-            visits(&function.body).collect()
+            header.owner = Some(f);
+            header.clone()
         } else {
-            self.governed(level(Region::FunctionBody, &function.mark), &function.body)
+            header.within(level(Region::FunctionBody, &function.mark))
         };
         self.walked.functions.insert(f, name);
-        self.enclosing = self.enclosing.push(f);
-        let header = visits(&function.header).chain(visits(plain));
-        header.chain(body).chain([leave]).collect()
+        std::iter::once(Step::SetScope(header))
+            .chain(visits(&function.header))
+            .chain(visits(plain))
+            .chain([Step::SetScope(body)])
+            .chain(visits(&function.body))
+            .chain([Step::SetScope(around)])
+            .collect()
     }
 
     /// A grouping's code sits at its own level. Outside every function, a named grouping
     /// prefixes the names of the functions in it.
     fn grouping(&mut self, grouping: &Grouping<Mark>, plain: &'o [ElementId]) -> Vec<Step<'o>> {
-        let named = Name::of_grouping(&grouping.naming).filter(|_| self.owner.is_none());
+        let named = Name::of_grouping(&grouping.naming).filter(|_| self.scope.outside_functions());
         let Some(name) = named else {
             return visits(plain).collect();
         };
-        let around = self.groupings.clone();
-        self.groupings = self.groupings.push(name.text);
-        visits(plain).chain([Step::LeaveGrouping(around)]).collect()
+        let inside = Scope {
+            groupings: self.scope.groupings.push(name.text),
+            ..self.scope.clone()
+        };
+        self.scoped(inside, plain)
     }
 
     fn ternary(
@@ -317,9 +325,10 @@ impl<'o> Walk<'o> {
                 });
             }
         }
-        if let (Some(target), Some(owner)) = (only_candidate(&call.candidates), self.owner) {
+        let candidate = only_candidate(&call.candidates);
+        if let (Some(target), Some(owner)) = (candidate, self.scope.owner) {
             self.walked.calls.push(CallMade {
-                by: self.enclosing.clone(),
+                by: self.scope.enclosing.clone(),
                 owner,
                 mark: call.mark.clone(),
                 target,
@@ -346,26 +355,31 @@ impl<'o> Walk<'o> {
 
     /// A region one level deeper. Outside every function, nothing nests.
     fn governed(&self, level: Level, region: &'o [ElementId]) -> Vec<Step<'o>> {
-        if self.owner.is_none() {
+        if self.scope.outside_functions() {
             return visits(region).collect();
         }
-        std::iter::once(Step::Enter(level))
+        self.scoped(self.scope.within(level), region)
+    }
+
+    /// `region`, walked in `inside`, then back in the current scope.
+    fn scoped(&self, inside: Scope, region: &'o [ElementId]) -> Vec<Step<'o>> {
+        std::iter::once(Step::SetScope(inside))
             .chain(visits(region))
-            .chain([Step::Restore(self.levels.clone())])
+            .chain([Step::SetScope(self.scope.clone())])
             .collect()
     }
 
     /// One for the structure, and one for each level around it.
     fn structural(&mut self, at: &Mark) {
         self.entry(at, Increment::Structure);
-        if !self.levels.is_empty() {
-            self.entry(at, Increment::Nesting(self.levels.clone()));
+        if !self.scope.levels.is_empty() {
+            self.entry(at, Increment::Nesting(self.scope.levels.clone()));
         }
     }
 
     /// Charges `increment` to the scored function around the current element, if any.
     fn entry(&mut self, at: &Mark, increment: Increment) {
-        if let Some(owner) = self.owner {
+        if let Some(owner) = self.scope.owner {
             self.walked.entries.push(Entry::at(owner, at, increment));
         }
     }

@@ -43,7 +43,7 @@ fn assemble(mut scored: Vec<Scored>, entries: impl Iterator<Item = Entry>) -> Ve
     for entry in entries {
         owned.entry(entry.owner).or_default().push(entry.evidence);
     }
-    scored.sort_by_key(|function| (function.location.byte, function.start));
+    scored.sort_by_key(|function| (function.location.byte, function.start.byte));
     scored
         .into_iter()
         .map(|function| {

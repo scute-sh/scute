@@ -53,7 +53,7 @@ impl<'o> Walk<'o> {
     /// An else part continues the chain when it holds only a conditional, with no block around
     /// it: an else-if, one increment that pays nothing for its depth. Anything else closes the
     /// chain with an else clause.
-    pub(super) fn else_part(
+    pub(super) fn continue_chain(
         &mut self,
         else_part: &'o ElsePart<ElementId, Mark>,
         keyword: &Mark,
