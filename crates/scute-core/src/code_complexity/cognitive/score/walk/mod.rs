@@ -1,45 +1,39 @@
-//! One walk from the root, charging each increment to the scored function around it.
+//! One walk from the root, charging each increment to the scored function around it. It keeps
+//! its own stack of steps instead of recursing, so an outline of any depth takes the same stack.
 
 mod chain;
 mod logical;
 
-use std::collections::HashMap;
-
 use chain::Clause;
 
-use crate::code_complexity::cognitive::kind::{Catch, ElseClause, Kind, Target};
-use crate::code_complexity::cognitive::outline::{ElementId, FunctionId, Mark, Outline, Position};
-use crate::code_complexity::cognitive::score::evidence::{
-    Evidence, Increment, Level, LevelKind, Levels,
+use std::collections::HashMap;
+
+use crate::code_complexity::cognitive::kind::{
+    Call, ElseClause, ElsePart, Function, Grouping, Jump, Kind, Loop, Switch, Target, Ternary, Try,
 };
+use crate::code_complexity::cognitive::outline::{
+    Element, ElementId, FunctionId, Mark, Outline, Position,
+};
+use crate::code_complexity::cognitive::score::Entry;
+use crate::code_complexity::cognitive::score::evidence::{Increment, Level, LevelKind, Levels};
+use crate::code_complexity::cognitive::score::malformed::MalformedOutline;
+use crate::code_complexity::cognitive::score::names::{self, Name};
+use crate::code_complexity::cognitive::score::stack::Stack;
 
-/// An increment, owned by the scored function it belongs to.
-pub struct Entry {
-    pub owner: FunctionId,
-    pub at: Position,
-    pub evidence: Evidence,
-}
-
-impl Entry {
-    /// An increment owned by `owner`, located and labelled by `mark`.
-    pub fn at(owner: FunctionId, mark: &Mark, increment: Increment) -> Self {
-        Self {
-            owner,
-            at: mark.at,
-            evidence: Evidence {
-                line: mark.at.line,
-                label: mark.label.clone(),
-                increment,
-            },
-        }
-    }
+/// A function no function encloses, with the name it's reported under.
+pub struct Scored {
+    pub id: FunctionId,
+    pub name: String,
+    /// Where its name is written.
+    pub location: Position,
+    /// Where the function itself starts.
+    pub start: usize,
 }
 
 pub struct Walked {
-    /// The scored functions, in the order the walk meets them.
-    pub scored: Vec<FunctionId>,
-    /// Each function's scored function: itself when it's scored.
-    pub owners: HashMap<FunctionId, FunctionId>,
+    pub scored: Vec<Scored>,
+    /// Every function's own name, for the recursion cycles they're on.
+    pub functions: HashMap<FunctionId, Name>,
     pub entries: Vec<Entry>,
     /// Every call that links to a function.
     pub calls: Vec<CallMade>,
@@ -47,182 +41,295 @@ pub struct Walked {
 
 /// A call that may make one function run, made by every function enclosing it.
 pub struct CallMade {
-    pub by: Vec<FunctionId>,
+    pub by: Stack<FunctionId>,
+    /// The scored function that encloses the call.
+    pub owner: FunctionId,
     pub mark: Mark,
     pub target: FunctionId,
 }
 
-pub fn walk(outline: &Outline) -> Walked {
+pub fn walk(outline: &Outline) -> Result<Walked, MalformedOutline> {
     let mut walk = Walk {
         outline,
+        reached: vec![false; outline.elements.len()],
+        pending: vec![Step::Visit(outline.root)],
         levels: Levels::default(),
-        enclosing: vec![],
+        enclosing: Stack::new(),
+        owner: None,
+        groupings: vec![],
         walked: Walked {
             scored: vec![],
-            owners: HashMap::new(),
+            functions: HashMap::new(),
             entries: vec![],
             calls: vec![],
         },
     };
-    walk.element(outline.root);
-    walk.walked
+    while let Some(step) = walk.pending.pop() {
+        walk.take(step)?;
+    }
+    Ok(walk.walked)
+}
+
+/// What's left to do, in the order it's taken off the stack.
+enum Step<'o> {
+    Visit(ElementId),
+    /// Enters a region one level deeper.
+    Enter(Level),
+    /// Leaves for the levels around a region.
+    Restore(Levels),
+    /// Leaves a function for the functions around it.
+    Leave {
+        enclosing: Stack<FunctionId>,
+        owner: Option<FunctionId>,
+    },
+    /// Leaves a named grouping outside every function.
+    LeaveGrouping,
+    /// Reads a conditional's else part, once its condition and branch are done.
+    ElsePart {
+        else_part: &'o ElsePart<ElementId, Mark>,
+        keyword: &'o Mark,
+    },
 }
 
 struct Walk<'o> {
     outline: &'o Outline,
-    /// The levels around the current element, inside its scored function, outermost first.
+    /// Which elements the walk has reached, so none is reached twice.
+    reached: Vec<bool>,
+    pending: Vec<Step<'o>>,
+    /// The levels around the current element, inside its scored function.
     levels: Levels,
-    /// The functions enclosing the current element, outermost first. The outermost one is the
-    /// scored function that owns what the walk charges.
-    enclosing: Vec<FunctionId>,
+    /// The functions enclosing the current element, innermost on top.
+    enclosing: Stack<FunctionId>,
+    /// The scored function that owns what the walk charges: the outermost enclosing function.
+    owner: Option<FunctionId>,
+    /// The names of the named groupings around the current element, outside every function.
+    groupings: Vec<String>,
     walked: Walked,
 }
 
-impl Walk<'_> {
-    fn element(&mut self, id: ElementId) {
-        let outline = self.outline;
-        let element = outline.element(id);
+impl<'o> Walk<'o> {
+    fn take(&mut self, step: Step<'o>) -> Result<(), MalformedOutline> {
+        let steps = match step {
+            Step::Visit(id) => self.visit(id)?,
+            Step::Enter(level) => {
+                self.levels = self.levels.within(level);
+                vec![]
+            }
+            Step::Restore(levels) => {
+                self.levels = levels;
+                vec![]
+            }
+            Step::Leave { enclosing, owner } => {
+                self.enclosing = enclosing;
+                self.owner = owner;
+                vec![]
+            }
+            Step::LeaveGrouping => {
+                self.groupings.pop();
+                vec![]
+            }
+            Step::ElsePart { else_part, keyword } => self.else_part(else_part, keyword)?,
+        };
+        self.pending.extend(steps.into_iter().rev());
+        Ok(())
+    }
+
+    /// The steps an element takes, in order.
+    fn visit(&mut self, id: ElementId) -> Result<Vec<Step<'o>>, MalformedOutline> {
+        let element = self.reach(id)?;
         let plain = element.rest.as_slice();
-        match &element.kind {
-            Kind::Function(function) => {
-                self.function(
-                    id,
-                    &function.mark,
-                    &[&function.header, plain],
-                    &function.body,
-                );
+        let steps = match &element.kind {
+            Kind::Function(function) => self.function(id, function, plain),
+            Kind::Grouping(grouping) => self.grouping(grouping, plain),
+            Kind::Conditional(_) => {
+                Clause::of(element).map_or_else(Vec::new, |head| self.chain(head))
             }
-            Kind::Conditional(conditional) => self.chain(Clause::new(conditional, plain)),
-            Kind::Ternary(ternary) => self.ternary(
-                &ternary.operator,
-                plain,
-                &ternary.then_branch,
-                &ternary.else_branch,
-            ),
-            Kind::Switch(switch) => self.switch(&switch.keyword, plain, &switch.cases),
-            Kind::Loop(a_loop) => {
-                self.loop_(
-                    &a_loop.keyword,
-                    plain,
-                    &a_loop.body,
-                    a_loop.else_clause.as_ref(),
-                );
+            Kind::Ternary(ternary) => self.ternary(ternary, plain),
+            Kind::Switch(switch) => self.switch(switch, plain),
+            Kind::Loop(a_loop) => self.loop_(a_loop, plain),
+            Kind::Try(a_try) => self.try_(a_try, plain),
+            Kind::Logical(logical) => self.logical(&logical.operators, plain)?,
+            Kind::Jump(jump) => self.jump(jump, plain),
+            Kind::Call(call) => self.call(id, call, plain)?,
+            Kind::Neutral(neutral) => visits(&neutral.parts).chain(visits(plain)).collect(),
+            Kind::Parentheses => visits(plain).collect(),
+        };
+        Ok(steps)
+    }
+
+    /// The element `id` names, which the walk hasn't reached before.
+    fn reach(&mut self, id: ElementId) -> Result<&'o Element, MalformedOutline> {
+        let element = self.peek(id)?;
+        match self.reached.get_mut(id.index()) {
+            Some(reached) if !*reached => {
+                *reached = true;
+                Ok(element)
             }
-            Kind::Try(a_try) => self.try_(plain, &a_try.catches, a_try.else_clause.as_ref()),
-            Kind::Logical(logical) => self.logical(&logical.operators, plain),
-            Kind::Jump(jump) => self.jump(&jump.keyword, &jump.target, plain),
-            Kind::Call(call) => self.call(&call.mark, &call.candidates, plain),
-            Kind::Neutral(neutral) => self.neutral(&neutral.parts, plain),
-            Kind::Grouping(_) | Kind::Parentheses => self.region(plain),
+            _ => Err(MalformedOutline::ReachedTwice { id }),
         }
     }
 
-    /// A function no function encloses is scored and owns everything it encloses. Any other
-    /// function opens a level for its body. Either way, its header sits at the level around it.
+    /// The element `id` names, without reaching it.
+    fn peek(&self, id: ElementId) -> Result<&'o Element, MalformedOutline> {
+        self.outline
+            .element(id)
+            .ok_or(MalformedOutline::MissingElement { id })
+    }
+
+    /// A function no function encloses is scored, reported under the named groupings around
+    /// it, and owns everything it encloses. Any other function opens a level for its body.
+    /// Either way, its header sits at the level around it.
     fn function(
         &mut self,
         f: FunctionId,
-        mark: &Mark,
-        header: &[&[ElementId]],
-        body: &[ElementId],
-    ) {
-        let scored = self.enclosing.is_empty();
-        if scored {
-            self.walked.scored.push(f);
-        }
-        self.enclosing.push(f);
-        self.walked.owners.insert(f, self.enclosing[0]);
-        for region in header {
-            self.region(region);
-        }
-        if scored {
-            self.region(body);
+        function: &'o Function<ElementId, Mark>,
+        plain: &'o [ElementId],
+    ) -> Vec<Step<'o>> {
+        let name = Name::of_function(&function.naming, &function.mark);
+        let leave = Step::Leave {
+            enclosing: self.enclosing.clone(),
+            owner: self.owner,
+        };
+        let body = if self.owner.is_none() {
+            self.walked.scored.push(Scored {
+                id: f,
+                name: names::reported(&self.groupings, &name.text),
+                location: name.at,
+                start: function.mark.at.byte,
+            });
+            self.owner = Some(f);
+            visits(&function.body).collect()
         } else {
-            self.governed(level(LevelKind::FunctionBody, mark), body);
-        }
-        self.enclosing.pop();
+            self.governed(
+                level(LevelKind::FunctionBody, &function.mark),
+                &function.body,
+            )
+        };
+        self.walked.functions.insert(f, name);
+        self.enclosing = self.enclosing.push(f);
+        let header = visits(&function.header).chain(visits(plain));
+        header.chain(body).chain([leave]).collect()
+    }
+
+    /// A grouping's code sits at its own level. Outside every function, a named grouping
+    /// prefixes the names of the functions in it.
+    fn grouping(&mut self, grouping: &Grouping<Mark>, plain: &'o [ElementId]) -> Vec<Step<'o>> {
+        let named = Name::of_grouping(&grouping.naming).filter(|_| self.owner.is_none());
+        let Some(name) = named else {
+            return visits(plain).collect();
+        };
+        self.groupings.push(name.text);
+        visits(plain).chain([Step::LeaveGrouping]).collect()
     }
 
     fn ternary(
         &mut self,
-        operator: &Mark,
-        condition: &[ElementId],
-        then_branch: &[ElementId],
-        else_branch: &[ElementId],
-    ) {
+        ternary: &'o Ternary<ElementId, Mark>,
+        condition: &'o [ElementId],
+    ) -> Vec<Step<'o>> {
         let branches = [
-            (LevelKind::TernaryThen, then_branch),
-            (LevelKind::TernaryElse, else_branch),
+            (LevelKind::TernaryThen, ternary.then_branch.as_slice()),
+            (LevelKind::TernaryElse, ternary.else_branch.as_slice()),
         ];
-        self.structure(operator, condition, &branches);
+        self.structure(&ternary.operator, condition, &branches)
     }
 
-    fn switch(&mut self, keyword: &Mark, subject: &[ElementId], cases: &[ElementId]) {
-        self.structure(keyword, subject, &[(LevelKind::SwitchCases, cases)]);
+    fn switch(
+        &mut self,
+        switch: &'o Switch<ElementId, Mark>,
+        subject: &'o [ElementId],
+    ) -> Vec<Step<'o>> {
+        self.structure(
+            &switch.keyword,
+            subject,
+            &[(LevelKind::SwitchCases, &switch.cases)],
+        )
     }
 
     fn loop_(
         &mut self,
-        keyword: &Mark,
-        control: &[ElementId],
-        body: &[ElementId],
-        else_clause: Option<&ElseClause<ElementId, Mark>>,
-    ) {
-        self.structure(keyword, control, &[(LevelKind::LoopBody, body)]);
-        self.loop_or_try_else(else_clause);
+        a_loop: &'o Loop<ElementId, Mark>,
+        control: &'o [ElementId],
+    ) -> Vec<Step<'o>> {
+        let mut steps = self.structure(
+            &a_loop.keyword,
+            control,
+            &[(LevelKind::LoopBody, &a_loop.body)],
+        );
+        steps.extend(self.loop_or_try_else(a_loop.else_clause.as_ref()));
+        steps
     }
 
     /// The protected block and `finally` are plain code. Each catch clause is a structure.
-    fn try_(
-        &mut self,
-        plain: &[ElementId],
-        catches: &[Catch<ElementId, Mark>],
-        else_clause: Option<&ElseClause<ElementId, Mark>>,
-    ) {
-        self.region(plain);
-        for catch in catches {
-            self.structure(&catch.keyword, &[], &[(LevelKind::CatchBody, &catch.body)]);
+    fn try_(&mut self, a_try: &'o Try<ElementId, Mark>, plain: &'o [ElementId]) -> Vec<Step<'o>> {
+        let mut steps: Vec<Step<'o>> = visits(plain).collect();
+        for catch in &a_try.catches {
+            steps.extend(self.structure(
+                &catch.keyword,
+                &[],
+                &[(LevelKind::CatchBody, &catch.body)],
+            ));
         }
-        self.loop_or_try_else(else_clause);
+        steps.extend(self.loop_or_try_else(a_try.else_clause.as_ref()));
+        steps
     }
 
     /// The else of a loop or a `try` stands beside it, at its level.
-    fn loop_or_try_else(&mut self, clause: Option<&ElseClause<ElementId, Mark>>) {
-        if let Some(clause) = clause {
-            self.else_clause(&clause.keyword, &clause.body);
-        }
+    fn loop_or_try_else(
+        &mut self,
+        clause: Option<&'o ElseClause<ElementId, Mark>>,
+    ) -> Vec<Step<'o>> {
+        clause.map_or_else(Vec::new, |clause| {
+            self.else_clause(&clause.keyword, &clause.body)
+        })
+    }
+
+    /// An else clause, of a conditional, a loop or a `try`: one increment that pays nothing for
+    /// its depth, and its branch one level deeper.
+    fn else_clause(&mut self, at: &Mark, branch: &'o [ElementId]) -> Vec<Step<'o>> {
+        self.entry(at, Increment::Else);
+        self.governed(level(LevelKind::ElseBranch, at), branch)
     }
 
     /// A jump to a label always costs one. A jump by a number of levels costs one from two
     /// levels up, since a `break 1` goes no further than a plain `break`. What the jump carries
     /// is plain code.
-    fn jump(&mut self, keyword: &Mark, target: &Target, carried: &[ElementId]) {
-        let counts = match target {
+    fn jump(&mut self, jump: &Jump<Mark>, carried: &'o [ElementId]) -> Vec<Step<'o>> {
+        let counts = match jump.target {
             Target::Label(_) => true,
-            Target::Levels(levels) => *levels >= 2,
+            Target::Levels(levels) => levels >= 2,
         };
         if counts {
-            self.entry(keyword, Increment::Jump(target.clone()));
+            self.entry(&jump.keyword, Increment::Jump(jump.target.clone()));
         }
-        self.region(carried);
+        visits(carried).collect()
     }
 
     /// A call links when it may make one function run. With none, or several it can't tell
     /// apart, it links nothing.
-    fn call(&mut self, mark: &Mark, candidates: &[FunctionId], callee_and_arguments: &[ElementId]) {
-        self.region(callee_and_arguments);
-        if let Some(target) = only_candidate(candidates) {
+    fn call(
+        &mut self,
+        id: ElementId,
+        call: &Call<FunctionId, Mark>,
+        callee_and_arguments: &'o [ElementId],
+    ) -> Result<Vec<Step<'o>>, MalformedOutline> {
+        for &candidate in &call.candidates {
+            if !matches!(self.peek(candidate)?.kind, Kind::Function(_)) {
+                return Err(MalformedOutline::CandidateNotAFunction {
+                    call: id,
+                    candidate,
+                });
+            }
+        }
+        if let (Some(target), Some(owner)) = (only_candidate(&call.candidates), self.owner) {
             self.walked.calls.push(CallMade {
                 by: self.enclosing.clone(),
-                mark: mark.clone(),
+                owner,
+                mark: call.mark.clone(),
                 target,
             });
         }
-    }
-
-    fn neutral(&mut self, parts: &[ElementId], plain: &[ElementId]) {
-        self.region(parts);
-        self.region(plain);
+        Ok(visits(callee_and_arguments).collect())
     }
 
     /// A structure's increment, its header at its own level, and each region it governs one
@@ -230,35 +337,26 @@ impl Walk<'_> {
     fn structure(
         &mut self,
         at: &Mark,
-        header: &[ElementId],
-        governed: &[(LevelKind, &[ElementId])],
-    ) {
+        header: &'o [ElementId],
+        governed: &[(LevelKind, &'o [ElementId])],
+    ) -> Vec<Step<'o>> {
         self.structural(at);
-        self.region(header);
+        let mut steps: Vec<Step<'o>> = visits(header).collect();
         for &(kind, region) in governed {
-            self.governed(level(kind, at), region);
+            steps.extend(self.governed(level(kind, at), region));
         }
-    }
-
-    fn owner(&self) -> Option<FunctionId> {
-        self.enclosing.first().copied()
-    }
-
-    fn region(&mut self, region: &[ElementId]) {
-        for &id in region {
-            self.element(id);
-        }
+        steps
     }
 
     /// A region one level deeper. Outside every function, nothing nests.
-    fn governed(&mut self, level: Level, region: &[ElementId]) {
-        if self.owner().is_none() {
-            return self.region(region);
+    fn governed(&self, level: Level, region: &'o [ElementId]) -> Vec<Step<'o>> {
+        if self.owner.is_none() {
+            return visits(region).collect();
         }
-        let around = self.levels.clone();
-        self.levels = around.within(level);
-        self.region(region);
-        self.levels = around;
+        std::iter::once(Step::Enter(level))
+            .chain(visits(region))
+            .chain([Step::Restore(self.levels.clone())])
+            .collect()
     }
 
     /// One for the structure, and one for each level around it.
@@ -271,10 +369,14 @@ impl Walk<'_> {
 
     /// Charges `increment` to the scored function around the current element, if any.
     fn entry(&mut self, at: &Mark, increment: Increment) {
-        if let Some(owner) = self.owner() {
+        if let Some(owner) = self.owner {
             self.walked.entries.push(Entry::at(owner, at, increment));
         }
     }
+}
+
+fn visits(region: &[ElementId]) -> impl Iterator<Item = Step<'_>> + use<'_> {
+    region.iter().map(|&id| Step::Visit(id))
 }
 
 fn level(kind: LevelKind, opened_by: &Mark) -> Level {

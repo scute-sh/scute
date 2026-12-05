@@ -2,7 +2,6 @@
 
 use super::builder::*;
 use super::expect::*;
-use crate::code_complexity::cognitive::score::score;
 
 mod scope_and_ownership {
     use super::*;
@@ -285,7 +284,7 @@ mod nesting_chains {
         let outline = file([function("f", 1).body([loop_(2, "for")
             .body([lambda(3).body([if_(4).else_if(5, conditional(5, "if").then([if_(6)]))])])])]);
 
-        let scores = score(&outline);
+        let scores = scored(&outline);
 
         assert_eq!(
             level_labels(&scores[0]),

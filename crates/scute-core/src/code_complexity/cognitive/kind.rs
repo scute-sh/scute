@@ -312,13 +312,6 @@ impl<P, M> Branch<P, M> {
     }
 }
 
-impl<P: Copy, R, M> Kind<P, R, M> {
-    /// Every part this kind claims, slot by slot.
-    pub fn parts(&self) -> Vec<P> {
-        self.slots().into_iter().flatten().copied().collect()
-    }
-}
-
 /// What's written that names a function or a grouping, each at the token where it's written,
 /// looking through parentheses. A language reports the facts its code has; each is optional.
 /// The scorer picks the name and the location from them.

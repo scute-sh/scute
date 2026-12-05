@@ -16,8 +16,15 @@ impl ElementId {
         Self(u32::try_from(index).expect("an outline holds fewer than 2^32 elements"))
     }
 
-    fn index(self) -> usize {
+    /// Its index in `Outline::elements`.
+    pub fn index(self) -> usize {
         self.0 as usize
+    }
+}
+
+impl std::fmt::Display for ElementId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "#{}", self.0)
     }
 }
 
@@ -47,10 +54,10 @@ pub struct Element {
     pub rest: Vec<ElementId>,
 }
 
-/// A file's code as a tree of elements. The scorer relies on it being a tree: every element is
-/// reachable from `root` exactly once, through the parts its parent claims or its parent's
-/// `rest`, and every id is an index of `elements`. Children may sit in any order, since source
-/// order is read from positions.
+/// A file's code as a tree of elements: every element is reached from `root` at most once,
+/// through the parts its parent claims or its parent's `rest`, and every id is an index of
+/// `elements`. The scorer reports an outline that breaks this instead of scoring it. Children may
+/// sit in any order, since source order is read from positions.
 #[derive(Debug)]
 pub struct Outline {
     pub elements: Vec<Element>,
@@ -60,8 +67,8 @@ pub struct Outline {
 }
 
 impl Outline {
-    /// The element `id` names.
-    pub fn element(&self, id: ElementId) -> &Element {
-        &self.elements[id.index()]
+    /// The element `id` names, if the outline has it.
+    pub fn element(&self, id: ElementId) -> Option<&Element> {
+        self.elements.get(id.index())
     }
 }

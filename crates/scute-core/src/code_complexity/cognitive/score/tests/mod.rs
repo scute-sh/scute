@@ -1,9 +1,11 @@
 mod builder;
 mod depth;
 mod expect;
+mod malformed;
 mod names;
 mod paths;
 mod properties;
 mod rules;
 mod spec_examples;
 mod stress;
+mod writer;

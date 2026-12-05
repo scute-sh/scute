@@ -3,84 +3,73 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::code_complexity::cognitive::outline::FunctionId;
-use crate::code_complexity::cognitive::score::evidence::{FunctionRef, Increment};
-use crate::code_complexity::cognitive::score::names::FunctionNames;
-use crate::code_complexity::cognitive::score::walk::{CallMade, Entry};
+use crate::code_complexity::cognitive::score::Entry;
+use crate::code_complexity::cognitive::score::evidence::Increment;
+use crate::code_complexity::cognitive::score::names::Name;
+use crate::code_complexity::cognitive::score::walk::CallMade;
 
-/// One entry for each function on a cycle, at its first call that leads back to it, owned by
-/// its scored function.
-pub fn entries(
-    calls: &[CallMade],
-    owners: &HashMap<FunctionId, FunctionId>,
-    names: &FunctionNames,
-) -> Vec<Entry> {
-    let calls = CallsMade::by_function(calls);
-    let graph = Graph::new(&calls);
-    let components = graph.components();
-    let same_component = |a: FunctionId, b: FunctionId| components[&a] == components[&b];
-    calls
-        .functions
+/// One entry for each function on a cycle, at its first call, in source order, that leads back
+/// to it, naming a shortest cycle through that call. A call is made by every function enclosing
+/// it, and it leads back to one of them when its target shares that function's component.
+pub fn entries(calls: &[CallMade], functions: &HashMap<FunctionId, Name>) -> Vec<Entry> {
+    let mut in_order: Vec<&CallMade> = calls.iter().collect();
+    in_order.sort_by_key(|call| call.mark.at.byte);
+    let cycles = Cycles::of(&in_order);
+    let mut charged = HashSet::new();
+    let mut entries = vec![];
+    let made = in_order
         .iter()
-        .filter_map(|&f| {
-            let back = calls
-                .of(f)
-                .iter()
-                .find(|call| same_component(call.target, f))?;
-            let path = graph.shortest_path(back.target, f, |g| same_component(g, f));
-            let cycle = std::iter::once(f).chain(path);
-            let cycle = cycle.map(|g| reference(g, names)).collect();
-            Some(Entry::at(
-                *owners
-                    .get(&f)
-                    .expect("a function that makes a call is one the walk entered"),
-                &back.mark,
-                Increment::Recursion(cycle),
-            ))
-        })
-        .collect()
-}
-
-/// Each function's calls, in source order. A call is made by every function enclosing it.
-/// A function is on a cycle exactly when one of its calls leads back to it: when the call's
-/// target shares its component.
-struct CallsMade<'w> {
-    /// The functions that make calls, in the order of their first call.
-    functions: Vec<FunctionId>,
-    made: HashMap<FunctionId, Vec<&'w CallMade>>,
-}
-
-impl<'w> CallsMade<'w> {
-    fn by_function(calls: &'w [CallMade]) -> Self {
-        let mut in_order: Vec<&CallMade> = calls.iter().collect();
-        in_order.sort_by_key(|call| call.mark.at.byte);
-        let mut by_function = Self {
-            functions: vec![],
-            made: HashMap::new(),
-        };
-        for call in in_order {
-            for &f in &call.by {
-                by_function.add(f, call);
-            }
+        .flat_map(|&call| call.by.iter().map(move |&f| (call, f)));
+    for (call, f) in made {
+        if cycles.leads_back(call, f) && charged.insert(f) {
+            entries.extend(cycles.entry(call, f, functions));
         }
-        by_function
     }
-
-    fn add(&mut self, f: FunctionId, call: &'w CallMade) {
-        let made = self.made.entry(f).or_default();
-        if made.is_empty() {
-            self.functions.push(f);
-        }
-        made.push(call);
-    }
-
-    fn of(&self, f: FunctionId) -> &[&'w CallMade] {
-        &self.made[&f]
-    }
+    entries
 }
-fn reference(f: FunctionId, names: &FunctionNames) -> FunctionRef {
-    FunctionRef {
-        name: names.own(f).to_owned(),
-        line: names.location(f).at.line,
+
+/// The call graph with its strongly connected components.
+struct Cycles {
+    graph: Graph,
+    components: HashMap<FunctionId, usize>,
+}
+
+impl Cycles {
+    fn of(calls: &[&CallMade]) -> Self {
+        let graph = Graph::new(calls);
+        let components = graph.components();
+        Self { graph, components }
+    }
+
+    fn same_component(&self, a: FunctionId, b: FunctionId) -> bool {
+        let component = self.components.get(&a);
+        component.is_some() && component == self.components.get(&b)
+    }
+
+    /// Whether `call`, made by `f`, leads back to `f`.
+    fn leads_back(&self, call: &CallMade, f: FunctionId) -> bool {
+        self.same_component(call.target, f)
+    }
+
+    /// The entry for `f`, at `call`, naming a shortest cycle through that call.
+    fn entry(
+        &self,
+        call: &CallMade,
+        f: FunctionId,
+        functions: &HashMap<FunctionId, Name>,
+    ) -> Option<Entry> {
+        let path = self
+            .graph
+            .shortest_path(call.target, f, |g| self.same_component(g, f));
+        let cycle = std::iter::once(f)
+            .chain(path)
+            .map(|g| functions.get(&g).map(Name::reference))
+            .collect::<Option<Vec<_>>>()?;
+        Some(Entry::at(
+            call.owner,
+            &call.mark,
+            Increment::Recursion(cycle),
+        ))
     }
 }
 
@@ -91,13 +80,15 @@ fn reference(f: FunctionId, names: &FunctionNames) -> FunctionRef {
 struct Graph {
     nodes: Vec<FunctionId>,
     successors: HashMap<FunctionId, Vec<FunctionId>>,
+    edges: HashSet<(FunctionId, FunctionId)>,
 }
 
 impl Graph {
-    fn new(calls: &CallsMade) -> Self {
+    /// The graph of `calls`, in source order.
+    fn new(calls: &[&CallMade]) -> Self {
         let mut graph = Self::default();
-        for &f in &calls.functions {
-            for call in calls.of(f) {
+        for call in calls {
+            for &f in call.by.iter() {
                 graph.link(f, call.target);
             }
         }
@@ -106,8 +97,9 @@ impl Graph {
 
     fn link(&mut self, from: FunctionId, to: FunctionId) {
         self.node(to);
+        let new = self.edges.insert((from, to));
         let successors = self.node(from);
-        if !successors.contains(&to) {
+        if new {
             successors.push(to);
         }
     }
@@ -120,7 +112,7 @@ impl Graph {
     }
 
     fn successors(&self, f: FunctionId) -> &[FunctionId] {
-        &self.successors[&f]
+        self.successors.get(&f).map_or(&[], Vec::as_slice)
     }
 
     fn reversed(&self) -> Self {
@@ -197,8 +189,10 @@ impl Graph {
     ) -> Vec<FunctionId> {
         let parents = self.search(from, to, within);
         let mut path = vec![to];
-        while let Some(&parent) = parents.get(path.last().expect("a path has an end")) {
+        let mut reached = to;
+        while let Some(&parent) = parents.get(&reached) {
             path.push(parent);
+            reached = parent;
         }
         path.reverse();
         path

@@ -8,9 +8,14 @@ use crate::code_complexity::cognitive::score::{
     Evidence, FunctionRef, FunctionScore, Increment, IncrementKind, Level, LevelKind, Levels, score,
 };
 
+/// The outline's scores, which a test expects to be well formed.
+pub fn scored(outline: &Outline) -> Vec<FunctionScore> {
+    score(outline).unwrap_or_else(|malformed| panic!("a malformed outline: {malformed}"))
+}
+
 /// Asserts each scored function, written `name @line: score`, in the order reported.
 pub fn assert_scores<const N: usize>(outline: &Outline, expected: [&str; N]) {
-    assert_eq!(summary(&score(outline)), expected);
+    assert_eq!(summary(&scored(outline)), expected);
 }
 
 /// Asserts the evidence of the outline's only scored function, one entry per string.
@@ -24,7 +29,7 @@ pub fn assert_function_evidence<const N: usize>(
     name: &str,
     expected: [&str; N],
 ) {
-    let scores = score(outline);
+    let scores = scored(outline);
     let function = scores
         .iter()
         .find(|s| s.name == name)
@@ -59,7 +64,7 @@ fn summary(scores: &[FunctionScore]) -> Vec<String> {
 }
 
 fn evidence(outline: &Outline) -> Vec<String> {
-    let scores = score(outline);
+    let scores = scored(outline);
     let [only] = scores.as_slice() else {
         panic!("expected one scored function, got {:?}", summary(&scores));
     };

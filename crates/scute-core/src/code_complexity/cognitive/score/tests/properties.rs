@@ -9,10 +9,11 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 
 use super::builder::*;
+use super::expect::scored;
 use super::paths::{Path, Slot, element_at, elements, for_each_node, region_at, regions};
 use crate::code_complexity::cognitive::kind::{Kind, Operator};
 use crate::code_complexity::cognitive::outline::Mark;
-use crate::code_complexity::cognitive::score::{Evidence, FunctionScore, Increment, score};
+use crate::code_complexity::cognitive::score::{Evidence, FunctionScore, Increment};
 
 proptest! {
     #[test]
@@ -31,7 +32,7 @@ proptest! {
         let code = std::mem::take(region);
         region.push(block(code));
 
-        prop_assert_eq!(score(&file(wrapped)), score(&file(items)));
+        prop_assert_eq!(scored(&file(wrapped)), scored(&file(items)));
     }
 
     #[test]
@@ -41,7 +42,7 @@ proptest! {
     ) {
         let wrapped = change_one(&items, pick, |slot, _| slot != Slot::ElsePart, parenthesize);
 
-        prop_assert_eq!(score(&file(wrapped.expect("every file holds code"))), score(&file(items)));
+        prop_assert_eq!(scored(&file(wrapped.expect("every file holds code"))), scored(&file(items)));
     }
 
     #[test]
@@ -52,7 +53,7 @@ proptest! {
         let wrapped = change_one(&items, pick, |slot, _| slot == Slot::Operands, parenthesize);
         prop_assume!(wrapped.is_some());
 
-        prop_assert_eq!(score(&file(wrapped.expect("an operand"))), score(&file(items)));
+        prop_assert_eq!(scored(&file(wrapped.expect("an operand"))), scored(&file(items)));
     }
 
     #[test]
@@ -68,7 +69,7 @@ proptest! {
         });
         prop_assume!(unwrapped.is_some());
 
-        prop_assert_eq!(score(&file(unwrapped.expect("parentheses"))), score(&file(items)));
+        prop_assert_eq!(scored(&file(unwrapped.expect("parentheses"))), scored(&file(items)));
     }
 
     #[test]
@@ -86,7 +87,7 @@ proptest! {
         });
         prop_assume!(reordered.is_some());
 
-        prop_assert_eq!(score(&file(reordered.expect("an expression"))), score(&file(items)));
+        prop_assert_eq!(scored(&file(reordered.expect("an expression"))), scored(&file(items)));
     }
 
     #[test]
@@ -101,7 +102,7 @@ proptest! {
         let k = k.expect("a top-level function");
         grouped[k] = grouping().holds([grouped[k].clone()]);
 
-        prop_assert_eq!(score(&file(grouped)), score(&file(items)));
+        prop_assert_eq!(scored(&file(grouped)), scored(&file(items)));
     }
 
     #[test]
@@ -117,12 +118,12 @@ proptest! {
         let held = released.remove(k).rest;
         released.splice(k..k, held);
 
-        prop_assert_eq!(unnamed(&score(&file(released))), unnamed(&score(&file(items))));
+        prop_assert_eq!(unnamed(&scored(&file(released))), unnamed(&scored(&file(items))));
     }
 
     #[test]
     fn charges_nesting_right_after_the_structure_it_belongs_to(items in file_items("f")) {
-        let scores = score(&file(items));
+        let scores = scored(&file(items));
 
         for evidence in scores.iter().map(|function| &function.evidence) {
             for (i, entry) in evidence.iter().enumerate() {
@@ -146,7 +147,7 @@ proptest! {
 
         for_each_node(&mut unlinked, &mut forget_ambiguous_candidates);
 
-        prop_assert_eq!(score(&file(unlinked)), score(&file(items)));
+        prop_assert_eq!(scored(&file(unlinked)), scored(&file(items)));
     }
 
     #[test]
@@ -168,7 +169,7 @@ proptest! {
         let others = |scores: Vec<FunctionScore>| {
             scores.into_iter().filter(|s| s.name != name).collect::<Vec<_>>()
         };
-        prop_assert_eq!(others(score(&file(changed))), others(score(&file(items))));
+        prop_assert_eq!(others(scored(&file(changed))), others(scored(&file(items))));
     }
 
     #[test]
@@ -176,10 +177,10 @@ proptest! {
         first in file_items("a"),
         second in file_items("b"),
     ) {
-        let mut apart = score(&file(first.clone()));
-        apart.extend(score(&file(second.clone())));
+        let mut apart = scored(&file(first.clone()));
+        apart.extend(scored(&file(second.clone())));
 
-        let mut together = score(&file(first.into_iter().chain(second)));
+        let mut together = scored(&file(first.into_iter().chain(second)));
 
         together.sort_by_key(|function| format!("{function:?}"));
         apart.sort_by_key(|function| format!("{function:?}"));
