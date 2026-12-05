@@ -17,7 +17,7 @@ use walk::Entry;
 /// then one walk from the root, then the recursion among the calls the walk collected.
 pub fn score(outline: &Outline) -> Vec<FunctionScore> {
     let names = FunctionNames::of(outline);
-    let walked = walk::walk(outline, &names);
+    let walked = walk::walk(outline);
     let cycles = recursion::entries(&walked.calls, &walked.owners, &names);
     assemble(
         &names,

@@ -7,7 +7,6 @@ mod logical;
 
 use std::collections::HashMap;
 
-use super::names::FunctionNames;
 use crate::code_complexity::cognitive::kind::{Catch, ElseClause, Kind, Target};
 use crate::code_complexity::cognitive::outline::{ElementId, FunctionId, Mark, Outline, Position};
 use crate::code_complexity::cognitive::score::evidence::{Evidence, Increment, Level, LevelKind};
@@ -51,10 +50,9 @@ pub struct CallMade {
     pub target: FunctionId,
 }
 
-pub fn walk(outline: &Outline, names: &FunctionNames) -> Walked {
+pub fn walk(outline: &Outline) -> Walked {
     let mut walk = Walk {
         outline,
-        names,
         levels: vec![],
         callers: vec![],
         walked: Walked {
@@ -70,7 +68,6 @@ pub fn walk(outline: &Outline, names: &FunctionNames) -> Walked {
 
 struct Walk<'o> {
     outline: &'o Outline,
-    names: &'o FunctionNames,
     levels: Vec<Level>,
     /// The functions enclosing the current element, outermost first (C2).
     callers: Vec<FunctionId>,
@@ -159,12 +156,7 @@ impl Walk<'_> {
         if scored {
             self.region(body);
         } else {
-            let opened = Level {
-                kind: LevelKind::FunctionBody,
-                line: self.names.location(f).at.line,
-                label: mark.label.clone(),
-            };
-            self.governed(opened, body);
+            self.governed(level(LevelKind::FunctionBody, mark), body);
         }
         self.callers.pop();
     }
@@ -267,7 +259,6 @@ impl Walk<'_> {
 fn level(kind: LevelKind, opened_by: &Mark) -> Level {
     Level {
         kind,
-        line: opened_by.at.line,
         label: opened_by.label.clone(),
     }
 }

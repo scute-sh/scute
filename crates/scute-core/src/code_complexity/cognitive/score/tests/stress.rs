@@ -29,9 +29,9 @@ fn nests_chained_ternaries_strictly() {
         [
             "2 structural +1 ?",
             "3 structural +1 ?",
-            "3 nesting +1 ? (ternary else-branch @2)",
+            "3 nesting +1 ? (ternary else-branch '?')",
             "4 structural +1 ?",
-            "4 nesting +2 ? (ternary else-branch @2 › ternary else-branch @3)",
+            "4 nesting +2 ? (ternary else-branch '?' › ternary else-branch '?')",
         ],
     );
 }
@@ -82,9 +82,9 @@ fn charges_switch_once_whatever_falls_through() {
         [
             "2 structural +1 for",
             "3 structural +1 switch",
-            "3 nesting +1 switch (loop body @2)",
+            "3 nesting +1 switch (loop body 'for')",
             "8 structural +1 if",
-            "8 nesting +2 if (loop body @2 › switch cases @3)",
+            "8 nesting +2 if (loop body 'for' › switch cases 'switch')",
             "8 fundamental +1 && (conjunction)",
             "12 fundamental +1 goto done (label done)",
         ],
@@ -113,10 +113,10 @@ fn keeps_protected_and_finally_blocks_at_the_try_level() {
             "3 structural +1 if",
             "4 structural +1 catch",
             "5 structural +1 if",
-            "5 nesting +1 if (catch body @4)",
+            "5 nesting +1 if (catch body 'catch')",
             "7 structural +1 if",
             "9 structural +1 catch",
-            "9 nesting +1 catch (if branch @7)",
+            "9 nesting +1 catch (if branch 'if')",
         ],
     );
 }
@@ -144,9 +144,9 @@ fn nests_each_function_inside_a_function_and_no_grouping() {
         [
             "2 structural +1 if",
             "5 structural +1 if",
-            "5 nesting +2 if (function body @3 › function body @4)",
+            "5 nesting +2 if (function body 'lambda' › function body 'lambda')",
             "9 structural +1 while",
-            "9 nesting +2 while (function body @3 › function body @8)",
+            "9 nesting +2 while (function body 'lambda' › function body 'function')",
         ],
     );
 }
@@ -163,7 +163,10 @@ fn adds_no_level_for_a_function_in_a_groupings_role_inside_a_function() {
     assert_scores(&outline, ["outer @1: 2"]);
     assert_evidence(
         &outline,
-        ["5 structural +1 if", "5 nesting +1 if (function body @4)"],
+        [
+            "5 structural +1 if",
+            "5 nesting +1 if (function body 'function')",
+        ],
     );
 }
 
@@ -190,12 +193,12 @@ fn charges_labelled_jumps_without_nesting() {
         [
             "3 structural +1 for",
             "4 structural +1 for",
-            "4 nesting +1 for (loop body @3)",
+            "4 nesting +1 for (loop body 'for')",
             "5 structural +1 if",
-            "5 nesting +2 if (loop body @3 › loop body @4)",
+            "5 nesting +2 if (loop body 'for' › loop body 'for')",
             "5 fundamental +1 continue rows (label rows)",
             "6 structural +1 if",
-            "6 nesting +2 if (loop body @3 › loop body @4)",
+            "6 nesting +2 if (loop body 'for' › loop body 'for')",
             "6 fundamental +1 break rows (label rows)",
         ],
     );
@@ -295,13 +298,13 @@ fn scores_else_if_condition_at_the_chain_level_and_else_block_content_nested() {
         [
             "2 structural +1 for",
             "3 structural +1 if",
-            "3 nesting +1 if (loop body @2)",
+            "3 nesting +1 if (loop body 'for')",
             "4 hybrid +1 else if",
             "4 structural +1 ?",
-            "4 nesting +1 ? (loop body @2)",
+            "4 nesting +1 ? (loop body 'for')",
             "5 hybrid +1 else",
             "6 structural +1 if",
-            "6 nesting +2 if (loop body @2 › else branch @5)",
+            "6 nesting +2 if (loop body 'for' › else branch 'else')",
         ],
     );
 }
@@ -479,10 +482,10 @@ fn charges_else_of_a_loop_and_of_a_try_at_their_own_level() {
         [
             "2 structural +1 for",
             "3 structural +1 if",
-            "3 nesting +1 if (loop body @2)",
+            "3 nesting +1 if (loop body 'for')",
             "5 hybrid +1 else",
             "6 structural +1 if",
-            "6 nesting +1 if (else branch @5)",
+            "6 nesting +1 if (else branch 'else')",
             "10 structural +1 except",
             "12 hybrid +1 else",
             "13 fundamental +1 or (disjunction)",
@@ -509,9 +512,9 @@ fn scores_comprehension_parts_as_the_loops_and_conditional_they_are() {
         [
             "3 structural +1 for",
             "4 structural +1 for",
-            "4 nesting +1 for (loop body @3)",
+            "4 nesting +1 for (loop body 'for')",
             "5 structural +1 if",
-            "5 nesting +2 if (loop body @3 › loop body @4)",
+            "5 nesting +2 if (loop body 'for' › loop body 'for')",
             "5 fundamental +1 and (conjunction)",
         ],
     );
@@ -539,7 +542,7 @@ fn scores_each_test_of_a_suite_on_its_own_under_its_suite_path() {
         [
             "12 structural +1 for",
             "13 structural +1 if",
-            "13 nesting +1 if (loop body @12)",
+            "13 nesting +1 if (loop body 'for')",
         ],
     );
 }

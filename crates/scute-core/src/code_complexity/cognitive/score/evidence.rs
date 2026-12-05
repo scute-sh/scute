@@ -85,12 +85,11 @@ pub struct FunctionRef {
     pub line: u32,
 }
 
-/// A nesting level: what region of which structure, with the line of that structure and its
-/// words ('for', 'lambda'), for display.
+/// A nesting level: the kind of region it is, and the words of the structure that opened it
+/// ('for', 'lambda'), for display.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Level {
     pub kind: LevelKind,
-    pub line: u32,
     pub label: Label,
 }
 

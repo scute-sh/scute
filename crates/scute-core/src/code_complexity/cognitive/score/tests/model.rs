@@ -25,9 +25,9 @@ fn scores_sum_of_primes_at_7() {
         [
             "416 structural +1 for",
             "417 structural +1 for",
-            "417 nesting +1 for (loop body @416)",
+            "417 nesting +1 for (loop body 'for')",
             "418 structural +1 if",
-            "418 nesting +2 if (loop body @416 › loop body @417)",
+            "418 nesting +2 if (loop body 'for' › loop body 'for')",
             "419 fundamental +1 continue OUT (label OUT)",
         ],
     );
@@ -170,12 +170,12 @@ fn scores_my_method_at_9() {
         [
             "358 structural +1 if",
             "359 structural +1 for",
-            "359 nesting +1 for (if branch @358)",
+            "359 nesting +1 for (if branch 'if')",
             "360 structural +1 while",
-            "360 nesting +2 while (if branch @358 › loop body @359)",
+            "360 nesting +2 while (if branch 'if' › loop body 'for')",
             "363 structural +1 catch",
             "364 structural +1 if",
-            "364 nesting +1 if (catch body @363)",
+            "364 nesting +1 if (catch body 'catch')",
         ],
     );
 }
@@ -195,7 +195,7 @@ fn scores_my_method_2_at_2_through_its_lambda() {
         &outline,
         [
             "379 structural +1 if",
-            "379 nesting +1 if (function body @378)",
+            "379 nesting +1 if (function body 'lambda')",
         ],
     );
 }
@@ -218,7 +218,7 @@ fn scores_my_method_2_under_preprocessor_conditional_at_2_where_the_spec_publish
         &outline,
         [
             "387 structural +1 if",
-            "387 nesting +1 if (function body @386)",
+            "387 nesting +1 if (function body 'lambda')",
         ],
     );
 }
@@ -248,7 +248,7 @@ fn scores_cobol_else_holding_only_an_if_as_else_if() {
             "531 hybrid +1 ELSE IF",
             "534 hybrid +1 ELSE IF",
             "536 structural +1 IF",
-            "536 nesting +1 IF (else-if branch @534)",
+            "536 nesting +1 IF (else-if branch 'ELSE IF')",
         ],
     );
 }
@@ -283,7 +283,7 @@ fn scores_non_declarative_outer_function_with_its_inner_function_one_level_deepe
         [
             "582 structural +1 if",
             "587 structural +1 if",
-            "587 nesting +1 if (function body @586)",
+            "587 nesting +1 if (function body 'function')",
         ],
     );
 }
@@ -327,7 +327,7 @@ fn scores_python_decorators_by_their_inner_functions() {
         "not_a_decorator",
         [
             "623 structural +1 if",
-            "623 nesting +1 if (function body @622)",
+            "623 nesting +1 if (function body 'function')",
         ],
     );
 }
@@ -373,14 +373,14 @@ fn scores_overridden_symbol_from_at_19() {
             "702 structural +1 if",
             "708 structural +1 for",
             "709 structural +1 if",
-            "709 nesting +1 if (loop body @708)",
+            "709 nesting +1 if (loop body 'for')",
             "710 fundamental +1 && (conjunction)",
             "713 structural +1 if",
-            "713 nesting +2 if (loop body @708 › if branch @709)",
+            "713 nesting +2 if (loop body 'for' › if branch 'if')",
             "716 structural +1 if",
-            "716 nesting +3 if (loop body @708 › if branch @709 › if branch @713)",
+            "716 nesting +3 if (loop body 'for' › if branch 'if' › if branch 'if')",
             "717 structural +1 if",
-            "717 nesting +4 if (loop body @708 › if branch @709 › if branch @713 › if branch @716)",
+            "717 nesting +4 if (loop body 'for' › if branch 'if' › if branch 'if' › if branch 'if')",
             "720 hybrid +1 else if",
             "727 structural +1 if",
         ],
@@ -438,27 +438,27 @@ fn scores_add_version_at_35() {
         [
             "749 structural +1 while",
             "752 structural +1 if",
-            "752 nesting +1 if (loop body @749)",
+            "752 nesting +1 if (loop body 'while')",
             "753 structural +1 if",
-            "753 nesting +2 if (loop body @749 › if branch @752)",
+            "753 nesting +2 if (loop body 'while' › if branch 'if')",
             "756 structural +1 if",
-            "756 nesting +2 if (loop body @749 › if branch @752)",
+            "756 nesting +2 if (loop body 'while' › if branch 'if')",
             "757 structural +1 for",
-            "757 nesting +3 for (loop body @749 › if branch @752 › if branch @756)",
+            "757 nesting +3 for (loop body 'while' › if branch 'if' › if branch 'if')",
             "762 structural +1 if",
-            "762 nesting +4 if (loop body @749 › if branch @752 › if branch @756 › loop body @757)",
+            "762 nesting +4 if (loop body 'while' › if branch 'if' › if branch 'if' › loop body 'for')",
             "765 structural +1 if",
-            "765 nesting +4 if (loop body @749 › if branch @752 › if branch @756 › loop body @757)",
+            "765 nesting +4 if (loop body 'while' › if branch 'if' › if branch 'if' › loop body 'for')",
             "766 fundamental +1 && (conjunction)",
             "776 structural +1 catch",
-            "776 nesting +1 catch (loop body @749)",
+            "776 nesting +1 catch (loop body 'while')",
             "781 structural +1 if",
-            "781 nesting +2 if (loop body @749 › catch body @776)",
+            "781 nesting +2 if (loop body 'while' › catch body 'catch')",
             "782 fundamental +1 && (conjunction)",
             "785 structural +1 catch",
-            "785 nesting +2 catch (loop body @749 › catch body @776)",
+            "785 nesting +2 catch (loop body 'while' › catch body 'catch')",
             "788 structural +1 catch",
-            "788 nesting +1 catch (loop body @749)",
+            "788 nesting +1 catch (loop body 'while')",
         ],
     );
 }
@@ -514,13 +514,13 @@ fn scores_to_regexp_at_20() {
             "813 structural +1 ?",
             "815 structural +1 while",
             "818 structural +1 if",
-            "818 nesting +1 if (loop body @815)",
+            "818 nesting +1 if (loop body 'while')",
             "820 hybrid +1 else if",
             "821 structural +1 if",
-            "821 nesting +2 if (loop body @815 › else-if branch @820)",
+            "821 nesting +2 if (loop body 'while' › else-if branch 'else if')",
             "822 fundamental +1 && (conjunction)",
             "824 structural +1 if",
-            "824 nesting +3 if (loop body @815 › else-if branch @820 › if branch @821)",
+            "824 nesting +3 if (loop body 'while' › else-if branch 'else if' › if branch 'if')",
             "825 fundamental +1 && (conjunction)",
             "829 hybrid +1 else",
             "833 hybrid +1 else",
@@ -536,6 +536,7 @@ fn scores_save_at_20() {
     // 6.17, L861-910: `save` is a top-level function (A27). The callback at L878 is an
     // argument next to the ternary at L877, not inside it.
     let response = anonymous(878, "function")
+        .passed_to(877, "self.sync")
         .header([code(), code()])
         .body([block([
             code(),
@@ -561,13 +562,16 @@ fn scores_save_at_20() {
         code(),
         response,
     ]);
-    let validated = anonymous(871, "function").header([code()]).body([block([
-        if_(872).header([code()]).then([block([
-            logical([and(873)], [code(), code()]),
-            jump_without_target(),
-        ])]),
-        sync,
-    ])]);
+    let validated = anonymous((871, 40), "function")
+        .passed_to(871, "self._validate")
+        .header([code()])
+        .body([block([
+            if_(872).header([code()]).then([block([
+                logical([and(873)], [code(), code()]),
+                jump_without_target(),
+            ])]),
+            sync,
+        ])]);
     let outline = file([anonymous(861, "function")
         .bound(861, "save")
         .header([code(), code()])
@@ -586,17 +590,17 @@ fn scores_save_at_20() {
             "864 structural +1 if",
             "869 fundamental +1 || (disjunction)",
             "872 structural +1 if",
-            "872 nesting +1 if (function body @871)",
+            "872 nesting +1 if (function body 'function')",
             "873 fundamental +1 && (conjunction)",
             "877 structural +1 ?",
-            "877 nesting +1 ? (function body @871)",
+            "877 nesting +1 ? (function body 'function')",
             "885 structural +1 if",
-            "885 nesting +2 if (function body @871 › function body @878)",
+            "885 nesting +2 if (function body 'function' › function body 'function')",
             "890 hybrid +1 else",
             "891 structural +1 if",
-            "891 nesting +3 if (function body @871 › function body @878 › else branch @890)",
+            "891 nesting +3 if (function body 'function' › function body 'function' › else branch 'else')",
             "897 structural +1 if",
-            "897 nesting +3 if (function body @871 › function body @878 › else branch @890)",
+            "897 nesting +3 if (function body 'function' › function body 'function' › else branch 'else')",
             "906 fundamental +1 && (conjunction)",
         ],
     );

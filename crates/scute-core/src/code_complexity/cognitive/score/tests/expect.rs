@@ -84,11 +84,12 @@ fn render(entry: &Evidence) -> String {
     }
 }
 
-/// Levels named like the model's tables: `loop body @416 › if branch @418`.
+/// Levels named by their kind and the words of the structure that opened them:
+/// `loop body 'for' › if branch 'if'`.
 fn chain(levels: &[Level]) -> String {
     let names: Vec<String> = levels
         .iter()
-        .map(|level| format!("{} @{}", level_name(level.kind), level.line))
+        .map(|level| format!("{} '{}'", level_name(level.kind), level.label))
         .collect();
     names.join(" › ")
 }

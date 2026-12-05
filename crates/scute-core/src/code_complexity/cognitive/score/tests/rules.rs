@@ -51,7 +51,7 @@ mod r2_functions_and_levels {
             &outline,
             [
                 "379 structural +1 if",
-                "379 nesting +1 if (function body @378)",
+                "379 nesting +1 if (function body 'lambda')",
             ],
         );
     }
@@ -67,7 +67,7 @@ mod r2_functions_and_levels {
             [
                 "2 structural +1 if",
                 "3 structural +1 if",
-                "3 nesting +1 if (function body @3)",
+                "3 nesting +1 if (function body 'lambda')",
             ],
         );
     }
@@ -81,7 +81,7 @@ mod r2_functions_and_levels {
             [
                 "2 structural +1 if",
                 "3 structural +1 if",
-                "3 nesting +1 if (function body @2)",
+                "3 nesting +1 if (function body 'lambda')",
             ],
         );
     }
@@ -98,9 +98,9 @@ mod r2_functions_and_levels {
             [
                 "2 structural +1 if",
                 "3 structural +1 ?",
-                "3 nesting +1 ? (if branch @2)",
+                "3 nesting +1 ? (if branch 'if')",
                 "5 structural +1 if",
-                "5 nesting +2 if (if branch @2 › function body @4)",
+                "5 nesting +2 if (if branch 'if' › function body 'function')",
             ],
         );
     }
@@ -120,10 +120,10 @@ mod r3_conditional_chains {
                 "2 structural +1 if",
                 "3 hybrid +1 else if",
                 "4 structural +1 if",
-                "4 nesting +1 if (else-if branch @3)",
+                "4 nesting +1 if (else-if branch 'else if')",
                 "5 hybrid +1 else",
                 "6 structural +1 if",
-                "6 nesting +1 if (else branch @5)",
+                "6 nesting +1 if (else branch 'else')",
             ],
         );
     }
@@ -138,7 +138,7 @@ mod r3_conditional_chains {
                 "2 structural +1 if",
                 "3 hybrid +1 else",
                 "4 structural +1 if",
-                "4 nesting +1 if (else branch @3)",
+                "4 nesting +1 if (else branch 'else')",
             ],
         );
     }
@@ -160,7 +160,7 @@ mod r3_conditional_chains {
                 "2 structural +1 if",
                 "3 hybrid +1 else",
                 "4 structural +1 if",
-                "4 nesting +2 if (else branch @3 › function body @3)",
+                "4 nesting +2 if (else branch 'else' › function body 'lambda')",
             ],
         );
     }
@@ -180,7 +180,7 @@ mod r4_nesting_levels {
                 "2 structural +1 while",
                 "2 structural +1 if",
                 "3 structural +1 if",
-                "3 nesting +1 if (loop body @2)",
+                "3 nesting +1 if (loop body 'while')",
             ],
         );
     }
@@ -198,9 +198,9 @@ mod r4_nesting_levels {
                 "2 structural +1 ?",
                 "2 structural +1 ?",
                 "3 structural +1 ?",
-                "3 nesting +1 ? (ternary then-branch @2)",
+                "3 nesting +1 ? (ternary then-branch '?')",
                 "4 structural +1 ?",
-                "4 nesting +1 ? (ternary else-branch @2)",
+                "4 nesting +1 ? (ternary else-branch '?')",
             ],
         );
     }
@@ -217,9 +217,9 @@ mod r4_nesting_levels {
                 "2 structural +1 switch",
                 "2 structural +1 ?",
                 "4 structural +1 if",
-                "4 nesting +1 if (switch cases @2)",
+                "4 nesting +1 if (switch cases 'switch')",
                 "6 structural +1 if",
-                "6 nesting +1 if (switch cases @2)",
+                "6 nesting +1 if (switch cases 'switch')",
             ],
         );
     }
@@ -240,7 +240,7 @@ mod r4_nesting_levels {
                 "3 structural +1 if",
                 "4 structural +1 catch",
                 "5 structural +1 if",
-                "5 nesting +1 if (catch body @4)",
+                "5 nesting +1 if (catch body 'catch')",
             ],
         );
     }
@@ -271,9 +271,9 @@ mod r5_nesting_chains {
             [
                 "2 structural +1 if",
                 "3 structural +1 if",
-                "3 nesting +1 if (if branch @2)",
+                "3 nesting +1 if (if branch 'if')",
                 "4 structural +1 if",
-                "4 nesting +1 if (if branch @2)",
+                "4 nesting +1 if (if branch 'if')",
             ],
         );
     }
@@ -298,7 +298,7 @@ mod r6_structural_and_nesting_increments {
             [
                 "2 structural +1 if",
                 "3 structural +1 if",
-                "3 nesting +1 if (if branch @2)",
+                "3 nesting +1 if (if branch 'if')",
             ],
         );
     }
@@ -317,10 +317,10 @@ mod r7_hybrid_increments {
             [
                 "2 structural +1 if",
                 "3 structural +1 if",
-                "3 nesting +1 if (if branch @2)",
+                "3 nesting +1 if (if branch 'if')",
                 "4 hybrid +1 else",
                 "5 structural +1 if",
-                "5 nesting +2 if (if branch @2 › else branch @4)",
+                "5 nesting +2 if (if branch 'if' › else branch 'else')",
             ],
         );
     }
@@ -335,7 +335,7 @@ mod r7_hybrid_increments {
                 "2 structural +1 if",
                 "2 hybrid +1 if",
                 "3 structural +1 if",
-                "3 nesting +1 if (else branch @2)",
+                "3 nesting +1 if (else branch 'if')",
             ],
         );
     }
@@ -351,10 +351,10 @@ mod r7_hybrid_increments {
             [
                 "2 structural +1 for",
                 "3 structural +1 if",
-                "3 nesting +1 if (loop body @2)",
+                "3 nesting +1 if (loop body 'for')",
                 "5 hybrid +1 else",
                 "6 structural +1 if",
-                "6 nesting +1 if (else branch @5)",
+                "6 nesting +1 if (else branch 'else')",
             ],
         );
     }
@@ -371,7 +371,7 @@ mod r7_hybrid_increments {
                 "3 structural +1 catch",
                 "5 hybrid +1 else",
                 "6 structural +1 ?",
-                "6 nesting +1 ? (else branch @5)",
+                "6 nesting +1 ? (else branch 'else')",
             ],
         );
     }
@@ -476,7 +476,7 @@ mod r9_operands_are_ordinary_code {
                 "2 structural +1 if",
                 "3 fundamental +1 && (conjunction)",
                 "3 structural +1 ?",
-                "3 nesting +1 ? (if branch @2)",
+                "3 nesting +1 ? (if branch 'if')",
             ],
         );
     }
@@ -571,7 +571,7 @@ mod r11_jumps {
                 "2 structural +1 loop",
                 "3 fundamental +1 break 'outer (label outer)",
                 "3 structural +1 if",
-                "3 nesting +1 if (loop body @2)",
+                "3 nesting +1 if (loop body 'loop')",
                 "3 hybrid +1 else",
             ],
         );
@@ -700,7 +700,7 @@ mod r14_score_and_evidence {
                 "3 structural +1 if",
                 "4 structural +1 catch",
                 "5 structural +1 if",
-                "5 nesting +1 if (catch body @4)",
+                "5 nesting +1 if (catch body 'catch')",
                 "7 structural +1 if",
             ],
         );
