@@ -134,9 +134,6 @@ fn locates_level_of_nested_function_where_its_name_is_written() {
 
     assert_evidence(
         &outline,
-        [
-            "3 R6 structural +1 if",
-            "3 R6 nesting +1 if (function body @2)",
-        ],
+        ["3 structural +1 if", "3 nesting +1 if (function body @2)"],
     );
 }

@@ -1,59 +1,52 @@
 //! What the scorer reports: each scored function with one evidence entry per increment.
-//! Amounts and levels come from the model, every word from the outline's labels.
-
-use super::names::FunctionNames;
-use super::walk::Walked;
-use std::collections::HashMap;
+//! Amounts and levels come from the scoring rules, every word from the outline's labels.
 
 use crate::code_complexity::cognitive::kind::{Connective, Label, Target};
-use crate::code_complexity::cognitive::outline::FunctionId;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionScore {
-    /// C33, D21: the named groupings around it, outermost first, then its own name, joined by
-    /// ` > `: `describe 'app' > it 'renders'`, `Cart > total`.
+    /// The named groupings around it, outermost first, then its own name, joined by ` > `:
+    /// `describe 'app' > it 'renders'`, `Cart > total`.
     pub name: String,
-    /// C31: where its name is written.
+    /// The line its name is written on.
     pub line: u32,
-    /// R14: the sum of its evidence's amounts.
+    /// The sum of its evidence's amounts.
     pub score: u32,
-    /// In source order, a structural entry before its nesting entry.
+    /// In source order, a structure's entry before the entry for its nesting.
     pub evidence: Vec<Evidence>,
 }
 
+/// One increment of a scored function.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Evidence {
-    pub rule: Rule,
+    /// The line it's charged at.
     pub line: u32,
-    pub amount: u32,
     /// The words of what it's charged for: 'if', 'else if', '&&', 'continue OUT', 'isOdd(…)'.
     pub label: Label,
-    pub detail: Detail,
+    pub increment: Increment,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Rule {
-    R6,
-    R7,
-    R8,
-    R11,
-    R12,
-}
-
+/// What an increment is charged for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Detail {
-    None,
-    /// R6 nesting: one level per unit of the amount, outermost first.
+pub enum Increment {
+    /// A structure that breaks the flow and opens a level: a conditional, a ternary, a switch,
+    /// a loop, a catch clause.
+    Structure,
+    /// What a structure pays for its depth: one for each level around it, outermost first.
     Nesting(Vec<Level>),
-    /// R8: the connective of the run.
+    /// An else-if or an else, of a chain, a loop or a `try`. It opens a level but pays nothing
+    /// for its depth.
+    Else,
+    /// A run of like logical operators.
     Run(Connective),
-    /// R11: where the jump goes.
+    /// A jump to a label, or across two levels or more.
     Jump(Target),
-    /// R12: one cycle, starting and ending at the function charged.
+    /// A call that leads back to the function charged: one shortest cycle, starting and
+    /// ending at that function.
     Recursion(Vec<FunctionRef>),
 }
 
-/// C29.
+/// The four kinds of increment, by what they cost and whether they open a level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IncrementKind {
     Structural,
@@ -63,21 +56,24 @@ pub enum IncrementKind {
 }
 
 impl Evidence {
-    /// 4.2: a nesting entry adds one per level it lists, any other entry adds 1.
-    fn is_consistent(&self) -> bool {
-        match &self.detail {
-            Detail::Nesting(levels) => !levels.is_empty() && self.amount as usize == levels.len(),
-            _ => self.amount == 1,
+    /// One for each level a nesting increment counts, one for any other increment.
+    pub fn amount(&self) -> u32 {
+        match &self.increment {
+            Increment::Nesting(levels) => {
+                u32::try_from(levels.len()).expect("fewer levels than fit in u32")
+            }
+            _ => 1,
         }
     }
 
-    /// C29, derived from the rule and the detail.
     pub fn kind(&self) -> IncrementKind {
-        match (self.rule, &self.detail) {
-            (Rule::R6, Detail::Nesting(_)) => IncrementKind::Nesting,
-            (Rule::R6, _) => IncrementKind::Structural,
-            (Rule::R7, _) => IncrementKind::Hybrid,
-            (Rule::R8 | Rule::R11 | Rule::R12, _) => IncrementKind::Fundamental,
+        match self.increment {
+            Increment::Structure => IncrementKind::Structural,
+            Increment::Nesting(_) => IncrementKind::Nesting,
+            Increment::Else => IncrementKind::Hybrid,
+            Increment::Run(_) | Increment::Jump(_) | Increment::Recursion(_) => {
+                IncrementKind::Fundamental
+            }
         }
     }
 }
@@ -89,8 +85,8 @@ pub struct FunctionRef {
     pub line: u32,
 }
 
-/// C17: identified by its concept and line. `label` is the language's word for the structure
-/// that opened it ('for', 'lambda'), for display only.
+/// A nesting level: what region of which structure, with the line of that structure and its
+/// words ('for', 'lambda'), for display.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Level {
     pub kind: LevelKind,
@@ -98,6 +94,7 @@ pub struct Level {
     pub label: Label,
 }
 
+/// The regions that nest code one level deeper.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LevelKind {
     IfBranch,
@@ -109,30 +106,4 @@ pub enum LevelKind {
     LoopBody,
     CatchBody,
     FunctionBody,
-}
-
-/// R14: each scored function with its entries in source order, summed. Entries at the same
-/// position keep the walk's order, so a structural entry comes before its nesting entry.
-pub fn assemble(names: &FunctionNames, walked: Walked) -> Vec<FunctionScore> {
-    let mut entries = walked.entries;
-    entries.sort_by_key(|entry| entry.at.byte);
-    let mut owned: HashMap<FunctionId, Vec<Evidence>> = HashMap::new();
-    for entry in entries {
-        debug_assert!(entry.evidence.is_consistent(), "{:?}", entry.evidence);
-        owned.entry(entry.owner).or_default().push(entry.evidence);
-    }
-    let mut scored = walked.scored;
-    scored.sort_by_key(|&f| names.location(f).at.byte);
-    scored
-        .into_iter()
-        .map(|f| {
-            let evidence = owned.remove(&f).unwrap_or_default();
-            FunctionScore {
-                name: names.reported(f).to_owned(),
-                line: names.location(f).at.line,
-                score: evidence.iter().map(|e| e.amount).sum(),
-                evidence,
-            }
-        })
-        .collect()
 }

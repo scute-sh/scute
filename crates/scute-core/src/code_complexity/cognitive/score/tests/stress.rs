@@ -27,11 +27,11 @@ fn nests_chained_ternaries_strictly() {
     assert_evidence(
         &outline,
         [
-            "2 R6 structural +1 ?",
-            "3 R6 structural +1 ?",
-            "3 R6 nesting +1 ? (ternary else-branch @2)",
-            "4 R6 structural +1 ?",
-            "4 R6 nesting +2 ? (ternary else-branch @2 › ternary else-branch @3)",
+            "2 structural +1 ?",
+            "3 structural +1 ?",
+            "3 nesting +1 ? (ternary else-branch @2)",
+            "4 structural +1 ?",
+            "4 nesting +2 ? (ternary else-branch @2 › ternary else-branch @3)",
         ],
     );
 }
@@ -80,13 +80,13 @@ fn charges_switch_once_whatever_falls_through() {
     assert_evidence(
         &outline,
         [
-            "2 R6 structural +1 for",
-            "3 R6 structural +1 switch",
-            "3 R6 nesting +1 switch (loop body @2)",
-            "8 R6 structural +1 if",
-            "8 R6 nesting +2 if (loop body @2 › switch cases @3)",
-            "8 R8 fundamental +1 && (conjunction)",
-            "12 R11 fundamental +1 goto done (label done)",
+            "2 structural +1 for",
+            "3 structural +1 switch",
+            "3 nesting +1 switch (loop body @2)",
+            "8 structural +1 if",
+            "8 nesting +2 if (loop body @2 › switch cases @3)",
+            "8 fundamental +1 && (conjunction)",
+            "12 fundamental +1 goto done (label done)",
         ],
     );
 }
@@ -110,13 +110,13 @@ fn keeps_protected_and_finally_blocks_at_the_try_level() {
     assert_evidence(
         &outline,
         [
-            "3 R6 structural +1 if",
-            "4 R6 structural +1 catch",
-            "5 R6 structural +1 if",
-            "5 R6 nesting +1 if (catch body @4)",
-            "7 R6 structural +1 if",
-            "9 R6 structural +1 catch",
-            "9 R6 nesting +1 catch (if branch @7)",
+            "3 structural +1 if",
+            "4 structural +1 catch",
+            "5 structural +1 if",
+            "5 nesting +1 if (catch body @4)",
+            "7 structural +1 if",
+            "9 structural +1 catch",
+            "9 nesting +1 catch (if branch @7)",
         ],
     );
 }
@@ -142,11 +142,11 @@ fn nests_each_function_inside_a_function_and_no_grouping() {
     assert_evidence(
         &outline,
         [
-            "2 R6 structural +1 if",
-            "5 R6 structural +1 if",
-            "5 R6 nesting +2 if (function body @3 › function body @4)",
-            "9 R6 structural +1 while",
-            "9 R6 nesting +2 while (function body @3 › function body @8)",
+            "2 structural +1 if",
+            "5 structural +1 if",
+            "5 nesting +2 if (function body @3 › function body @4)",
+            "9 structural +1 while",
+            "9 nesting +2 while (function body @3 › function body @8)",
         ],
     );
 }
@@ -163,10 +163,7 @@ fn adds_no_level_for_a_function_in_a_groupings_role_inside_a_function() {
     assert_scores(&outline, ["outer @1: 2"]);
     assert_evidence(
         &outline,
-        [
-            "5 R6 structural +1 if",
-            "5 R6 nesting +1 if (function body @4)",
-        ],
+        ["5 structural +1 if", "5 nesting +1 if (function body @4)"],
     );
 }
 
@@ -191,15 +188,15 @@ fn charges_labelled_jumps_without_nesting() {
     assert_evidence(
         &outline,
         [
-            "3 R6 structural +1 for",
-            "4 R6 structural +1 for",
-            "4 R6 nesting +1 for (loop body @3)",
-            "5 R6 structural +1 if",
-            "5 R6 nesting +2 if (loop body @3 › loop body @4)",
-            "5 R11 fundamental +1 continue rows (label rows)",
-            "6 R6 structural +1 if",
-            "6 R6 nesting +2 if (loop body @3 › loop body @4)",
-            "6 R11 fundamental +1 break rows (label rows)",
+            "3 structural +1 for",
+            "4 structural +1 for",
+            "4 nesting +1 for (loop body @3)",
+            "5 structural +1 if",
+            "5 nesting +2 if (loop body @3 › loop body @4)",
+            "5 fundamental +1 continue rows (label rows)",
+            "6 structural +1 if",
+            "6 nesting +2 if (loop body @3 › loop body @4)",
+            "6 fundamental +1 break rows (label rows)",
         ],
     );
 }
@@ -232,16 +229,16 @@ fn charges_each_function_of_a_mutual_recursion_once() {
         &outline,
         "isEven",
         [
-            "2 R8 fundamental +1 || (disjunction)",
-            "2 R12 fundamental +1 isOdd(…) (isEven @1 > isOdd @4 > isEven @1)",
+            "2 fundamental +1 || (disjunction)",
+            "2 fundamental +1 isOdd(…) (isEven @1 > isOdd @4 > isEven @1)",
         ],
     );
     assert_function_evidence(
         &outline,
         "isOdd",
         [
-            "5 R8 fundamental +1 && (conjunction)",
-            "5 R12 fundamental +1 isEven(…) (isOdd @4 > isEven @1 > isOdd @4)",
+            "5 fundamental +1 && (conjunction)",
+            "5 fundamental +1 isEven(…) (isOdd @4 > isEven @1 > isOdd @4)",
         ],
     );
 }
@@ -266,11 +263,11 @@ fn charges_function_on_a_cycle_once_however_many_cycles_it_is_on() {
         &outline,
         ["a @1: 1", "b @6: 1", "x @10: 1", "y @13: 1", "z @16: 1"],
     );
-    assert_function_evidence(&outline, "a", ["2 R12 fundamental +1 a(…) (a @1 > a @1)"]);
+    assert_function_evidence(&outline, "a", ["2 fundamental +1 a(…) (a @1 > a @1)"]);
     assert_function_evidence(
         &outline,
         "y",
-        ["14 R12 fundamental +1 z(…) (y @13 > z @16 > x @10 > y @13)"],
+        ["14 fundamental +1 z(…) (y @13 > z @16 > x @10 > y @13)"],
     );
 }
 
@@ -284,10 +281,7 @@ fn charges_function_that_recurses_through_a_lambda_but_not_the_lambda() {
             .body([call((1, 35), "walk(…)").candidates(["walk"])]),
     ])])]);
 
-    assert_evidence(
-        &outline,
-        ["1 R12 fundamental +1 walk(…) (walk @1 > walk @1)"],
-    );
+    assert_evidence(&outline, ["1 fundamental +1 walk(…) (walk @1 > walk @1)"]);
 }
 
 #[test]
@@ -299,15 +293,15 @@ fn scores_else_if_condition_at_the_chain_level_and_else_block_content_nested() {
     assert_evidence(
         &outline,
         [
-            "2 R6 structural +1 for",
-            "3 R6 structural +1 if",
-            "3 R6 nesting +1 if (loop body @2)",
-            "4 R7 hybrid +1 else if",
-            "4 R6 structural +1 ?",
-            "4 R6 nesting +1 ? (loop body @2)",
-            "5 R7 hybrid +1 else",
-            "6 R6 structural +1 if",
-            "6 R6 nesting +2 if (loop body @2 › else branch @5)",
+            "2 structural +1 for",
+            "3 structural +1 if",
+            "3 nesting +1 if (loop body @2)",
+            "4 hybrid +1 else if",
+            "4 structural +1 ?",
+            "4 nesting +1 ? (loop body @2)",
+            "5 hybrid +1 else",
+            "6 structural +1 if",
+            "6 nesting +2 if (loop body @2 › else branch @5)",
         ],
     );
 }
@@ -422,7 +416,7 @@ fn charges_nothing_for_code_around_functions() {
     let outline = file([conditional(1, "#if").then([level, trace])]);
 
     assert_scores(&outline, ["trace @3: 1"]);
-    assert_evidence(&outline, ["4 R6 structural +1 if"]);
+    assert_evidence(&outline, ["4 structural +1 if"]);
 }
 
 #[test]
@@ -483,15 +477,15 @@ fn charges_else_of_a_loop_and_of_a_try_at_their_own_level() {
     assert_evidence(
         &outline,
         [
-            "2 R6 structural +1 for",
-            "3 R6 structural +1 if",
-            "3 R6 nesting +1 if (loop body @2)",
-            "5 R7 hybrid +1 else",
-            "6 R6 structural +1 if",
-            "6 R6 nesting +1 if (else branch @5)",
-            "10 R6 structural +1 except",
-            "12 R7 hybrid +1 else",
-            "13 R8 fundamental +1 or (disjunction)",
+            "2 structural +1 for",
+            "3 structural +1 if",
+            "3 nesting +1 if (loop body @2)",
+            "5 hybrid +1 else",
+            "6 structural +1 if",
+            "6 nesting +1 if (else branch @5)",
+            "10 structural +1 except",
+            "12 hybrid +1 else",
+            "13 fundamental +1 or (disjunction)",
         ],
     );
 }
@@ -513,12 +507,12 @@ fn scores_comprehension_parts_as_the_loops_and_conditional_they_are() {
     assert_evidence(
         &outline,
         [
-            "3 R6 structural +1 for",
-            "4 R6 structural +1 for",
-            "4 R6 nesting +1 for (loop body @3)",
-            "5 R6 structural +1 if",
-            "5 R6 nesting +2 if (loop body @3 › loop body @4)",
-            "5 R8 fundamental +1 and (conjunction)",
+            "3 structural +1 for",
+            "4 structural +1 for",
+            "4 nesting +1 for (loop body @3)",
+            "5 structural +1 if",
+            "5 nesting +2 if (loop body @3 › loop body @4)",
+            "5 fundamental +1 and (conjunction)",
         ],
     );
 }
@@ -543,9 +537,9 @@ fn scores_each_test_of_a_suite_on_its_own_under_its_suite_path() {
         &outline,
         "describe 'cart' > describe 'checkout' > it 'pays'",
         [
-            "12 R6 structural +1 for",
-            "13 R6 structural +1 if",
-            "13 R6 nesting +1 if (loop body @12)",
+            "12 structural +1 for",
+            "13 structural +1 if",
+            "13 nesting +1 if (loop body @12)",
         ],
     );
 }

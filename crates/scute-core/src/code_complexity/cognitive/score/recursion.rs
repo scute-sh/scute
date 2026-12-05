@@ -2,15 +2,19 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use super::evidence::{Detail, Evidence, FunctionRef, Rule};
+use super::evidence::{FunctionRef, Increment};
 use super::names::FunctionNames;
-use super::walk::{CallMade, Entry, Walked};
+use super::walk::{CallMade, Entry};
 use crate::code_complexity::cognitive::outline::FunctionId;
 
 /// One entry for each function on a cycle, at its first call that leads back to it, owned by
 /// its scored function.
-pub fn entries(walked: &Walked, names: &FunctionNames) -> Vec<Entry> {
-    let calls = CallsMade::by_function(&walked.calls);
+pub fn entries(
+    calls: &[CallMade],
+    owners: &HashMap<FunctionId, FunctionId>,
+    names: &FunctionNames,
+) -> Vec<Entry> {
+    let calls = CallsMade::by_function(calls);
     let graph = Graph::new(&calls);
     let components = graph.components();
     let same_component = |a: FunctionId, b: FunctionId| components[&a] == components[&b];
@@ -24,17 +28,12 @@ pub fn entries(walked: &Walked, names: &FunctionNames) -> Vec<Entry> {
                 .find(|call| same_component(call.target, f))?;
             let path = graph.shortest_path(back.target, f, |g| same_component(g, f));
             let cycle = std::iter::once(f).chain(path);
-            Some(Entry {
-                owner: walked.owners[&f],
-                at: back.mark.at,
-                evidence: Evidence {
-                    rule: Rule::R12,
-                    line: back.mark.at.line,
-                    amount: 1,
-                    label: back.mark.label.clone(),
-                    detail: Detail::Recursion(cycle.map(|g| reference(g, names)).collect()),
-                },
-            })
+            let cycle = cycle.map(|g| reference(g, names)).collect();
+            Some(Entry::at(
+                owners[&f],
+                &back.mark,
+                Increment::Recursion(cycle),
+            ))
         })
         .collect()
 }

@@ -1,10 +1,10 @@
 //! Assertions on scores, with evidence written like the model's tables:
-//! `line rule kind +amount label (detail)`.
+//! `line kind +amount label (detail)`.
 
 use crate::code_complexity::cognitive::kind::{Connective, Target};
 use crate::code_complexity::cognitive::outline::Outline;
 use crate::code_complexity::cognitive::score::{
-    Detail, Evidence, FunctionRef, FunctionScore, IncrementKind, Level, LevelKind, Rule, score,
+    Evidence, FunctionRef, FunctionScore, Increment, IncrementKind, Level, LevelKind, score,
 };
 
 /// Asserts each scored function, written `name @line: score`, in the order reported.
@@ -38,8 +38,8 @@ pub fn level_labels(function: &FunctionScore) -> Vec<String> {
     function
         .evidence
         .iter()
-        .filter_map(|entry| match &entry.detail {
-            Detail::Nesting(levels) => Some(
+        .filter_map(|entry| match &entry.increment {
+            Increment::Nesting(levels) => Some(
                 levels
                     .iter()
                     .map(|l| l.label.to_string())
@@ -68,20 +68,19 @@ fn evidence(outline: &Outline) -> Vec<String> {
 
 fn render(entry: &Evidence) -> String {
     let line = format!(
-        "{} {} {} +{} {}",
+        "{} {} +{} {}",
         entry.line,
-        rule_name(entry.rule),
         kind_name(entry.kind()),
-        entry.amount,
+        entry.amount(),
         entry.label
     );
-    match &entry.detail {
-        Detail::None => line,
-        Detail::Nesting(levels) => format!("{line} ({})", chain(levels)),
-        Detail::Jump(Target::Label(label)) => format!("{line} (label {label})"),
-        Detail::Jump(Target::Levels(levels)) => format!("{line} ({levels} levels)"),
-        Detail::Recursion(cycle) => format!("{line} ({})", functions(cycle)),
-        Detail::Run(connective) => format!("{line} ({})", connective_name(*connective)),
+    match &entry.increment {
+        Increment::Structure | Increment::Else => line,
+        Increment::Nesting(levels) => format!("{line} ({})", chain(levels)),
+        Increment::Jump(Target::Label(label)) => format!("{line} (label {label})"),
+        Increment::Jump(Target::Levels(levels)) => format!("{line} ({levels} levels)"),
+        Increment::Recursion(cycle) => format!("{line} ({})", functions(cycle)),
+        Increment::Run(connective) => format!("{line} ({})", connective_name(*connective)),
     }
 }
 
@@ -92,16 +91,6 @@ fn chain(levels: &[Level]) -> String {
         .map(|level| format!("{} @{}", level_name(level.kind), level.line))
         .collect();
     names.join(" › ")
-}
-
-fn rule_name(rule: Rule) -> &'static str {
-    match rule {
-        Rule::R6 => "R6",
-        Rule::R7 => "R7",
-        Rule::R8 => "R8",
-        Rule::R11 => "R11",
-        Rule::R12 => "R12",
-    }
 }
 
 fn kind_name(kind: IncrementKind) -> &'static str {

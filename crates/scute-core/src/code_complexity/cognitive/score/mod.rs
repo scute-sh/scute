@@ -3,21 +3,56 @@ mod names;
 mod recursion;
 mod walk;
 
+use std::collections::HashMap;
+
 pub use evidence::{
-    Detail, Evidence, FunctionRef, FunctionScore, IncrementKind, Level, LevelKind, Rule,
+    Evidence, FunctionRef, FunctionScore, Increment, IncrementKind, Level, LevelKind,
 };
 
-use super::outline::Outline;
+use super::outline::{FunctionId, Outline};
+use names::FunctionNames;
+use walk::Entry;
 
-/// R1 to R14 over one outline: a pre-pass that locates and names every function, one walk from
-/// the root, recursion over the calls the walk collected, then assembly. Each scored function
-/// comes with its evidence, in source order.
+/// Every scored function of the outline with its evidence, in source order. Names come first,
+/// then one walk from the root, then the recursion among the calls the walk collected.
 pub fn score(outline: &Outline) -> Vec<FunctionScore> {
-    let names = names::FunctionNames::of(outline);
-    let mut walked = walk::walk(outline, &names);
-    let recursion = recursion::entries(&walked, &names);
-    walked.entries.extend(recursion);
-    evidence::assemble(&names, walked)
+    let names = FunctionNames::of(outline);
+    let walked = walk::walk(outline, &names);
+    let cycles = recursion::entries(&walked.calls, &walked.owners, &names);
+    assemble(
+        &names,
+        walked.scored,
+        walked.entries.into_iter().chain(cycles),
+    )
+}
+
+/// Each scored function with its entries in source order, summed. Entries at the same
+/// position keep the order they were charged in, so a structure's entry comes before the
+/// entry for its nesting.
+fn assemble(
+    names: &FunctionNames,
+    mut scored: Vec<FunctionId>,
+    entries: impl Iterator<Item = Entry>,
+) -> Vec<FunctionScore> {
+    let mut entries: Vec<Entry> = entries.collect();
+    entries.sort_by_key(|entry| entry.at.byte);
+    let mut owned: HashMap<FunctionId, Vec<Evidence>> = HashMap::new();
+    for entry in entries {
+        owned.entry(entry.owner).or_default().push(entry.evidence);
+    }
+    scored.sort_by_key(|&f| names.location(f).at.byte);
+    scored
+        .into_iter()
+        .map(|f| {
+            let evidence = owned.remove(&f).unwrap_or_default();
+            FunctionScore {
+                name: names.reported(f).to_owned(),
+                line: names.location(f).at.line,
+                score: evidence.iter().map(Evidence::amount).sum(),
+                evidence,
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

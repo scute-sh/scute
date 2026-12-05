@@ -3,7 +3,7 @@
 use super::{Walk, level};
 use crate::code_complexity::cognitive::kind::{ElsePart, Kind, Label};
 use crate::code_complexity::cognitive::outline::{Element, ElementId, Mark};
-use crate::code_complexity::cognitive::score::evidence::{Detail, LevelKind, Rule};
+use crate::code_complexity::cognitive::score::evidence::{Increment, LevelKind};
 
 /// One conditional of a chain, as the outline holds it.
 pub(super) struct Clause<'o> {
@@ -54,7 +54,7 @@ impl<'o> Walk<'o> {
                 at: next.keyword.at,
                 label: else_if_label(else_part.keyword.as_ref(), next.keyword),
             };
-            self.entry(&merged, 1, Rule::R7, Detail::None);
+            self.entry(&merged, Increment::Else);
             branch = level(LevelKind::ElseIfBranch, &merged);
             clause = next;
         }
@@ -72,7 +72,7 @@ impl<'o> Walk<'o> {
     /// An else clause, of a chain, a loop or a `try`: one increment that pays nothing for its
     /// depth, and its branch one level deeper.
     pub(super) fn else_clause(&mut self, at: &Mark, branch: &[ElementId]) {
-        self.entry(at, 1, Rule::R7, Detail::None);
+        self.entry(at, Increment::Else);
         self.governed(level(LevelKind::ElseBranch, at), branch);
     }
 }

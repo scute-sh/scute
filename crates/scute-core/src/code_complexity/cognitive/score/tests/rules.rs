@@ -39,7 +39,7 @@ mod r2_functions_and_levels {
     fn scores_header_of_scored_function_at_depth_zero() {
         let outline = file([function("f", 1).header([if_(1)])]);
 
-        assert_evidence(&outline, ["1 R6 structural +1 if"]);
+        assert_evidence(&outline, ["1 structural +1 if"]);
     }
 
     #[test]
@@ -50,8 +50,8 @@ mod r2_functions_and_levels {
         assert_evidence(
             &outline,
             [
-                "379 R6 structural +1 if",
-                "379 R6 nesting +1 if (function body @378)",
+                "379 structural +1 if",
+                "379 nesting +1 if (function body @378)",
             ],
         );
     }
@@ -65,9 +65,9 @@ mod r2_functions_and_levels {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 if",
-                "3 R6 structural +1 if",
-                "3 R6 nesting +1 if (function body @3)",
+                "2 structural +1 if",
+                "3 structural +1 if",
+                "3 nesting +1 if (function body @3)",
             ],
         );
     }
@@ -79,9 +79,9 @@ mod r2_functions_and_levels {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 if",
-                "3 R6 structural +1 if",
-                "3 R6 nesting +1 if (function body @2)",
+                "2 structural +1 if",
+                "3 structural +1 if",
+                "3 nesting +1 if (function body @2)",
             ],
         );
     }
@@ -96,11 +96,11 @@ mod r2_functions_and_levels {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 if",
-                "3 R6 structural +1 ?",
-                "3 R6 nesting +1 ? (if branch @2)",
-                "5 R6 structural +1 if",
-                "5 R6 nesting +2 if (if branch @2 › function body @4)",
+                "2 structural +1 if",
+                "3 structural +1 ?",
+                "3 nesting +1 ? (if branch @2)",
+                "5 structural +1 if",
+                "5 nesting +2 if (if branch @2 › function body @4)",
             ],
         );
     }
@@ -117,13 +117,13 @@ mod r3_conditional_chains {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 if",
-                "3 R7 hybrid +1 else if",
-                "4 R6 structural +1 if",
-                "4 R6 nesting +1 if (else-if branch @3)",
-                "5 R7 hybrid +1 else",
-                "6 R6 structural +1 if",
-                "6 R6 nesting +1 if (else branch @5)",
+                "2 structural +1 if",
+                "3 hybrid +1 else if",
+                "4 structural +1 if",
+                "4 nesting +1 if (else-if branch @3)",
+                "5 hybrid +1 else",
+                "6 structural +1 if",
+                "6 nesting +1 if (else branch @5)",
             ],
         );
     }
@@ -135,10 +135,10 @@ mod r3_conditional_chains {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 if",
-                "3 R7 hybrid +1 else",
-                "4 R6 structural +1 if",
-                "4 R6 nesting +1 if (else branch @3)",
+                "2 structural +1 if",
+                "3 hybrid +1 else",
+                "4 structural +1 if",
+                "4 nesting +1 if (else branch @3)",
             ],
         );
     }
@@ -147,7 +147,7 @@ mod r3_conditional_chains {
     fn labels_else_if_spelled_with_one_keyword_by_that_keyword() {
         let outline = file([function("f", 1).body([if_(2).elif(conditional(3, "elif"))])]);
 
-        assert_evidence(&outline, ["2 R6 structural +1 if", "3 R7 hybrid +1 elif"]);
+        assert_evidence(&outline, ["2 structural +1 if", "3 hybrid +1 elif"]);
     }
 
     #[test]
@@ -157,10 +157,10 @@ mod r3_conditional_chains {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 if",
-                "3 R7 hybrid +1 else",
-                "4 R6 structural +1 if",
-                "4 R6 nesting +2 if (else branch @3 › function body @3)",
+                "2 structural +1 if",
+                "3 hybrid +1 else",
+                "4 structural +1 if",
+                "4 nesting +2 if (else branch @3 › function body @3)",
             ],
         );
     }
@@ -177,10 +177,10 @@ mod r4_nesting_levels {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 while",
-                "2 R6 structural +1 if",
-                "3 R6 structural +1 if",
-                "3 R6 nesting +1 if (loop body @2)",
+                "2 structural +1 while",
+                "2 structural +1 if",
+                "3 structural +1 if",
+                "3 nesting +1 if (loop body @2)",
             ],
         );
     }
@@ -195,12 +195,12 @@ mod r4_nesting_levels {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 ?",
-                "2 R6 structural +1 ?",
-                "3 R6 structural +1 ?",
-                "3 R6 nesting +1 ? (ternary then-branch @2)",
-                "4 R6 structural +1 ?",
-                "4 R6 nesting +1 ? (ternary else-branch @2)",
+                "2 structural +1 ?",
+                "2 structural +1 ?",
+                "3 structural +1 ?",
+                "3 nesting +1 ? (ternary then-branch @2)",
+                "4 structural +1 ?",
+                "4 nesting +1 ? (ternary else-branch @2)",
             ],
         );
     }
@@ -214,12 +214,12 @@ mod r4_nesting_levels {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 switch",
-                "2 R6 structural +1 ?",
-                "4 R6 structural +1 if",
-                "4 R6 nesting +1 if (switch cases @2)",
-                "6 R6 structural +1 if",
-                "6 R6 nesting +1 if (switch cases @2)",
+                "2 structural +1 switch",
+                "2 structural +1 ?",
+                "4 structural +1 if",
+                "4 nesting +1 if (switch cases @2)",
+                "6 structural +1 if",
+                "6 nesting +1 if (switch cases @2)",
             ],
         );
     }
@@ -237,10 +237,10 @@ mod r4_nesting_levels {
         assert_evidence(
             &outline,
             [
-                "3 R6 structural +1 if",
-                "4 R6 structural +1 catch",
-                "5 R6 structural +1 if",
-                "5 R6 nesting +1 if (catch body @4)",
+                "3 structural +1 if",
+                "4 structural +1 catch",
+                "5 structural +1 if",
+                "5 nesting +1 if (catch body @4)",
             ],
         );
     }
@@ -269,11 +269,11 @@ mod r5_nesting_chains {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 if",
-                "3 R6 structural +1 if",
-                "3 R6 nesting +1 if (if branch @2)",
-                "4 R6 structural +1 if",
-                "4 R6 nesting +1 if (if branch @2)",
+                "2 structural +1 if",
+                "3 structural +1 if",
+                "3 nesting +1 if (if branch @2)",
+                "4 structural +1 if",
+                "4 nesting +1 if (if branch @2)",
             ],
         );
     }
@@ -286,7 +286,7 @@ mod r6_structural_and_nesting_increments {
     fn charges_conditional_at_depth_zero_one_structural_increment() {
         let outline = file([function("check", 1).body([if_(2)])]);
 
-        assert_evidence(&outline, ["2 R6 structural +1 if"]);
+        assert_evidence(&outline, ["2 structural +1 if"]);
     }
 
     #[test]
@@ -296,9 +296,9 @@ mod r6_structural_and_nesting_increments {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 if",
-                "3 R6 structural +1 if",
-                "3 R6 nesting +1 if (if branch @2)",
+                "2 structural +1 if",
+                "3 structural +1 if",
+                "3 nesting +1 if (if branch @2)",
             ],
         );
     }
@@ -315,12 +315,12 @@ mod r7_hybrid_increments {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 if",
-                "3 R6 structural +1 if",
-                "3 R6 nesting +1 if (if branch @2)",
-                "4 R7 hybrid +1 else",
-                "5 R6 structural +1 if",
-                "5 R6 nesting +2 if (if branch @2 › else branch @4)",
+                "2 structural +1 if",
+                "3 structural +1 if",
+                "3 nesting +1 if (if branch @2)",
+                "4 hybrid +1 else",
+                "5 structural +1 if",
+                "5 nesting +2 if (if branch @2 › else branch @4)",
             ],
         );
     }
@@ -332,10 +332,10 @@ mod r7_hybrid_increments {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 if",
-                "2 R7 hybrid +1 if",
-                "3 R6 structural +1 if",
-                "3 R6 nesting +1 if (else branch @2)",
+                "2 structural +1 if",
+                "2 hybrid +1 if",
+                "3 structural +1 if",
+                "3 nesting +1 if (else branch @2)",
             ],
         );
     }
@@ -349,12 +349,12 @@ mod r7_hybrid_increments {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 for",
-                "3 R6 structural +1 if",
-                "3 R6 nesting +1 if (loop body @2)",
-                "5 R7 hybrid +1 else",
-                "6 R6 structural +1 if",
-                "6 R6 nesting +1 if (else branch @5)",
+                "2 structural +1 for",
+                "3 structural +1 if",
+                "3 nesting +1 if (loop body @2)",
+                "5 hybrid +1 else",
+                "6 structural +1 if",
+                "6 nesting +1 if (else branch @5)",
             ],
         );
     }
@@ -368,10 +368,10 @@ mod r7_hybrid_increments {
         assert_evidence(
             &outline,
             [
-                "3 R6 structural +1 catch",
-                "5 R7 hybrid +1 else",
-                "6 R6 structural +1 ?",
-                "6 R6 nesting +1 ? (else branch @5)",
+                "3 structural +1 catch",
+                "5 hybrid +1 else",
+                "6 structural +1 ?",
+                "6 nesting +1 ? (else branch @5)",
             ],
         );
     }
@@ -388,7 +388,7 @@ mod r8_runs {
         );
         let outline = file([function("f", 1).body([a_and_b_and_c])]);
 
-        assert_evidence(&outline, ["2 R8 fundamental +1 && (conjunction)"]);
+        assert_evidence(&outline, ["2 fundamental +1 && (conjunction)"]);
     }
 
     #[test]
@@ -404,9 +404,9 @@ mod r8_runs {
         assert_evidence(
             &outline,
             [
-                "2 R8 fundamental +1 || (disjunction)",
-                "2 R8 fundamental +1 && (conjunction)",
-                "2 R8 fundamental +1 || (disjunction)",
+                "2 fundamental +1 || (disjunction)",
+                "2 fundamental +1 && (conjunction)",
+                "2 fundamental +1 || (disjunction)",
             ],
         );
     }
@@ -417,7 +417,7 @@ mod r8_runs {
         let a_and_b = parens(logical([and((2, 3))], [code(), code()]));
         let outline = file([function("f", 1).body([logical([and((2, 10))], [a_and_b, code()])])]);
 
-        assert_evidence(&outline, ["2 R8 fundamental +1 && (conjunction)"]);
+        assert_evidence(&outline, ["2 fundamental +1 && (conjunction)"]);
     }
 
     #[test]
@@ -434,8 +434,8 @@ mod r8_runs {
         assert_evidence(
             &outline,
             [
-                "2 R8 fundamental +1 & (conjunction)",
-                "2 R8 fundamental +1 ^ (exclusive-or)",
+                "2 fundamental +1 & (conjunction)",
+                "2 fundamental +1 ^ (exclusive-or)",
             ],
         );
     }
@@ -452,8 +452,8 @@ mod r8_runs {
         assert_evidence(
             &outline,
             [
-                "2 R8 fundamental +1 && (conjunction)",
-                "2 R8 fundamental +1 && (conjunction)",
+                "2 fundamental +1 && (conjunction)",
+                "2 fundamental +1 && (conjunction)",
             ],
         );
     }
@@ -473,10 +473,10 @@ mod r9_operands_are_ordinary_code {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 if",
-                "3 R8 fundamental +1 && (conjunction)",
-                "3 R6 structural +1 ?",
-                "3 R6 nesting +1 ? (if branch @2)",
+                "2 structural +1 if",
+                "3 fundamental +1 && (conjunction)",
+                "3 structural +1 ?",
+                "3 nesting +1 ? (if branch @2)",
             ],
         );
     }
@@ -491,8 +491,8 @@ mod r9_operands_are_ordinary_code {
         assert_evidence(
             &outline,
             [
-                "2 R8 fundamental +1 && (conjunction)",
-                "2 R8 fundamental +1 && (conjunction)",
+                "2 fundamental +1 && (conjunction)",
+                "2 fundamental +1 && (conjunction)",
             ],
         );
     }
@@ -507,7 +507,7 @@ mod r10_shorthand {
         let null_safe = block([code(), code()]);
         let outline = file([function("f", 1).body([logical([or((2, 7))], [null_safe, code()])])]);
 
-        assert_evidence(&outline, ["2 R8 fundamental +1 || (disjunction)"]);
+        assert_evidence(&outline, ["2 fundamental +1 || (disjunction)"]);
     }
 
     #[test]
@@ -516,7 +516,7 @@ mod r10_shorthand {
         let value = logical([and((2, 9))], [code(), code()]);
         let outline = file([function("f", 1).body([block([code(), value])])]);
 
-        assert_evidence(&outline, ["2 R8 fundamental +1 && (conjunction)"]);
+        assert_evidence(&outline, ["2 fundamental +1 && (conjunction)"]);
     }
 }
 
@@ -536,8 +536,8 @@ mod r11_jumps {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 for",
-                "3 R11 fundamental +1 continue OUT (label OUT)",
+                "2 structural +1 for",
+                "3 fundamental +1 continue OUT (label OUT)",
             ],
         );
     }
@@ -549,7 +549,7 @@ mod r11_jumps {
             jump_by_levels(3, "break 2", 2),
         ])]);
 
-        assert_evidence(&outline, ["3 R11 fundamental +1 break 2 (2 levels)"]);
+        assert_evidence(&outline, ["3 fundamental +1 break 2 (2 levels)"]);
     }
 
     #[test]
@@ -568,11 +568,11 @@ mod r11_jumps {
         assert_evidence(
             &outline,
             [
-                "2 R6 structural +1 loop",
-                "3 R11 fundamental +1 break 'outer (label outer)",
-                "3 R6 structural +1 if",
-                "3 R6 nesting +1 if (loop body @2)",
-                "3 R7 hybrid +1 else",
+                "2 structural +1 loop",
+                "3 fundamental +1 break 'outer (label outer)",
+                "3 structural +1 if",
+                "3 nesting +1 if (loop body @2)",
+                "3 hybrid +1 else",
             ],
         );
     }
@@ -588,7 +588,7 @@ mod r12_recursion {
             call(3, "fib(…)").candidates(["fib"]),
         ])]);
 
-        assert_evidence(&outline, ["2 R12 fundamental +1 fib(…) (fib @1 > fib @1)"]);
+        assert_evidence(&outline, ["2 fundamental +1 fib(…) (fib @1 > fib @1)"]);
     }
 
     #[test]
@@ -601,12 +601,12 @@ mod r12_recursion {
         assert_function_evidence(
             &outline,
             "isEven",
-            ["2 R12 fundamental +1 isOdd(…) (isEven @1 > isOdd @4 > isEven @1)"],
+            ["2 fundamental +1 isOdd(…) (isEven @1 > isOdd @4 > isEven @1)"],
         );
         assert_function_evidence(
             &outline,
             "isOdd",
-            ["5 R12 fundamental +1 isEven(…) (isOdd @4 > isEven @1 > isOdd @4)"],
+            ["5 fundamental +1 isEven(…) (isOdd @4 > isEven @1 > isOdd @4)"],
         );
     }
 
@@ -617,10 +617,7 @@ mod r12_recursion {
                 .key("visit")
                 .body([call(2, "walk(…)").candidates(["walk"])])])]);
 
-        assert_evidence(
-            &outline,
-            ["2 R12 fundamental +1 walk(…) (walk @1 > walk @1)"],
-        );
+        assert_evidence(&outline, ["2 fundamental +1 walk(…) (walk @1 > walk @1)"]);
     }
 
     #[test]
@@ -630,7 +627,7 @@ mod r12_recursion {
             call(3, "go(…)").candidates(["go"]),
         ])]);
 
-        assert_evidence(&outline, ["2 R12 fundamental +1 go(…) (go @2 > go @2)"]);
+        assert_evidence(&outline, ["2 fundamental +1 go(…) (go @2 > go @2)"]);
     }
 
     #[test]
@@ -638,7 +635,7 @@ mod r12_recursion {
         let outline =
             file([function("fib", 1).body([call(2, "fib(…)").candidates(["fib", "fib"])])]);
 
-        assert_evidence(&outline, ["2 R12 fundamental +1 fib(…) (fib @1 > fib @1)"]);
+        assert_evidence(&outline, ["2 fundamental +1 fib(…) (fib @1 > fib @1)"]);
     }
 
     #[test]
@@ -659,7 +656,7 @@ mod r13_everything_else_is_neutral {
     fn charges_nothing_for_neutral_code_and_opens_no_level_for_it() {
         let outline = file([function("f", 1).body([try_([block([block([if_(4)])])])])]);
 
-        assert_evidence(&outline, ["4 R6 structural +1 if"]);
+        assert_evidence(&outline, ["4 structural +1 if"]);
     }
 
     #[test]
@@ -667,14 +664,14 @@ mod r13_everything_else_is_neutral {
         let outline =
             file([function("f", 1).body([loop_("for", 2).body([jump_without_target()])])]);
 
-        assert_evidence(&outline, ["2 R6 structural +1 for"]);
+        assert_evidence(&outline, ["2 structural +1 for"]);
     }
 
     #[test]
     fn scores_parts_a_neutral_construct_claims_as_plain_code() {
         let outline = file([function("f", 1).body([neutral_claiming([if_(2)])])]);
 
-        assert_evidence(&outline, ["2 R6 structural +1 if"]);
+        assert_evidence(&outline, ["2 structural +1 if"]);
     }
 }
 
@@ -700,11 +697,11 @@ mod r14_score_and_evidence {
         assert_evidence(
             &outline,
             [
-                "3 R6 structural +1 if",
-                "4 R6 structural +1 catch",
-                "5 R6 structural +1 if",
-                "5 R6 nesting +1 if (catch body @4)",
-                "7 R6 structural +1 if",
+                "3 structural +1 if",
+                "4 structural +1 catch",
+                "5 structural +1 if",
+                "5 nesting +1 if (catch body @4)",
+                "7 structural +1 if",
             ],
         );
     }

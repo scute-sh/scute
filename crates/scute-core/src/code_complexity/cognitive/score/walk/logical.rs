@@ -3,7 +3,7 @@
 use super::Walk;
 use crate::code_complexity::cognitive::kind::{Kind, Operator};
 use crate::code_complexity::cognitive::outline::{ElementId, Mark, Outline};
-use crate::code_complexity::cognitive::score::evidence::{Detail, Rule};
+use crate::code_complexity::cognitive::score::evidence::Increment;
 
 impl<'o> Walk<'o> {
     /// One entry per run of like operators, read in source order, at the run's first operator.
@@ -17,7 +17,7 @@ impl<'o> Walk<'o> {
             .operators
             .chunk_by(|a, b| a.connective == b.connective)
         {
-            self.entry(&run[0].mark, 1, Rule::R8, Detail::Run(run[0].connective));
+            self.entry(&run[0].mark, Increment::Run(run[0].connective));
         }
         self.region(&expression.operands);
     }

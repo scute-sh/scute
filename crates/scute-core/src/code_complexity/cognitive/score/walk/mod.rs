@@ -10,15 +10,28 @@ use std::collections::HashMap;
 use super::names::FunctionNames;
 use crate::code_complexity::cognitive::kind::{Catch, ElseClause, Kind, Target};
 use crate::code_complexity::cognitive::outline::{ElementId, FunctionId, Mark, Outline, Position};
-use crate::code_complexity::cognitive::score::evidence::{
-    Detail, Evidence, Level, LevelKind, Rule,
-};
+use crate::code_complexity::cognitive::score::evidence::{Evidence, Increment, Level, LevelKind};
 
 /// An increment, owned by the scored function it belongs to.
 pub struct Entry {
     pub owner: FunctionId,
     pub at: Position,
     pub evidence: Evidence,
+}
+
+impl Entry {
+    /// An increment owned by `owner`, located and labelled by `mark`.
+    pub fn at(owner: FunctionId, mark: &Mark, increment: Increment) -> Self {
+        Self {
+            owner,
+            at: mark.at,
+            evidence: Evidence {
+                line: mark.at.line,
+                label: mark.label.clone(),
+                increment,
+            },
+        }
+    }
 }
 
 pub struct Walked {
@@ -198,7 +211,7 @@ impl Walk<'_> {
             Target::Levels(levels) => *levels >= 2,
         };
         if counts {
-            self.entry(keyword, 1, Rule::R11, Detail::Jump(target.clone()));
+            self.entry(keyword, Increment::Jump(target.clone()));
         }
     }
 
@@ -238,26 +251,16 @@ impl Walk<'_> {
 
     /// R6.
     fn structural(&mut self, at: &Mark) {
-        self.entry(at, 1, Rule::R6, Detail::None);
+        self.entry(at, Increment::Structure);
         if !self.levels.is_empty() {
-            let levels = self.levels.clone();
-            self.entry(at, levels.len(), Rule::R6, Detail::Nesting(levels));
+            self.entry(at, Increment::Nesting(self.levels.clone()));
         }
     }
 
-    fn entry(&mut self, at: &Mark, amount: usize, rule: Rule, detail: Detail) {
-        let Some(owner) = self.owner() else { return };
-        self.walked.entries.push(Entry {
-            owner,
-            at: at.at,
-            evidence: Evidence {
-                rule,
-                line: at.at.line,
-                amount: u32::try_from(amount).expect("an amount fits in u32"),
-                label: at.label.clone(),
-                detail,
-            },
-        });
+    fn entry(&mut self, at: &Mark, increment: Increment) {
+        if let Some(owner) = self.owner() {
+            self.walked.entries.push(Entry::at(owner, at, increment));
+        }
     }
 }
 

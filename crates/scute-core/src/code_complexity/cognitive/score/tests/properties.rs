@@ -11,7 +11,7 @@ use proptest::sample::Index;
 use super::builder::*;
 use crate::code_complexity::cognitive::kind::{Kind, Operator};
 use crate::code_complexity::cognitive::outline::Mark;
-use crate::code_complexity::cognitive::score::{Detail, Evidence, FunctionScore, score};
+use crate::code_complexity::cognitive::score::{Evidence, FunctionScore, Increment, score};
 
 proptest! {
     #[test]
@@ -116,24 +116,21 @@ proptest! {
     }
 
     #[test]
-    fn charges_nesting_entries_one_per_level_they_list(items in file_items("f")) {
+    fn charges_nesting_right_after_the_structure_it_belongs_to(items in file_items("f")) {
         let scores = score(&file(items));
 
-        for entry in scores.iter().flat_map(|s| &s.evidence) {
-            if let Detail::Nesting(levels) = &entry.detail {
-                prop_assert!(!levels.is_empty());
-                prop_assert_eq!(entry.amount as usize, levels.len());
-            }
-        }
-    }
-
-    #[test]
-    fn lists_no_levels_on_hybrid_and_fundamental_entries(items in file_items("f")) {
-        let scores = score(&file(items));
-
-        for entry in scores.iter().flat_map(|s| &s.evidence) {
-            if !matches!(entry.detail, Detail::Nesting(_)) {
-                prop_assert_eq!(entry.amount, 1);
+        for evidence in scores.iter().map(|function| &function.evidence) {
+            for (i, entry) in evidence.iter().enumerate() {
+                if let Increment::Nesting(levels) = &entry.increment {
+                    let structure = i.checked_sub(1).map(|before| &evidence[before]);
+                    prop_assert!(!levels.is_empty());
+                    prop_assert!(
+                        structure.is_some_and(|s| s.increment == Increment::Structure
+                            && s.line == entry.line
+                            && s.label == entry.label),
+                        "{entry:?} follows no structure of its own"
+                    );
+                }
             }
         }
     }

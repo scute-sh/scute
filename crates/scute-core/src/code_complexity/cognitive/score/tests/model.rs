@@ -23,12 +23,12 @@ fn scores_sum_of_primes_at_7() {
     assert_evidence(
         &outline,
         [
-            "416 R6 structural +1 for",
-            "417 R6 structural +1 for",
-            "417 R6 nesting +1 for (loop body @416)",
-            "418 R6 structural +1 if",
-            "418 R6 nesting +2 if (loop body @416 › loop body @417)",
-            "419 R11 fundamental +1 continue OUT (label OUT)",
+            "416 structural +1 for",
+            "417 structural +1 for",
+            "417 nesting +1 for (loop body @416)",
+            "418 structural +1 if",
+            "418 nesting +2 if (loop body @416 › loop body @417)",
+            "419 fundamental +1 continue OUT (label OUT)",
         ],
     );
 }
@@ -47,7 +47,7 @@ fn scores_get_words_at_1_whatever_its_cases_hold() {
     ]);
 
     assert_scores(&outline, ["getWords @414: 1"]);
-    assert_evidence(&outline, ["415 R6 structural +1 switch"]);
+    assert_evidence(&outline, ["415 structural +1 switch"]);
 }
 
 #[test]
@@ -122,10 +122,10 @@ fn scores_mixed_operators_one_run_per_line() {
     assert_evidence(
         &outline,
         [
-            "303 R6 structural +1 if",
-            "304 R8 fundamental +1 && (conjunction)",
-            "305 R8 fundamental +1 || (disjunction)",
-            "306 R8 fundamental +1 && (conjunction)",
+            "303 structural +1 if",
+            "304 fundamental +1 && (conjunction)",
+            "305 fundamental +1 || (disjunction)",
+            "306 fundamental +1 && (conjunction)",
         ],
     );
 }
@@ -145,9 +145,9 @@ fn scores_negated_group_as_one_operand_with_runs_of_its_own() {
     assert_evidence(
         &outline,
         [
-            "308 R6 structural +1 if",
-            "309 R8 fundamental +1 && (conjunction)",
-            "310 R8 fundamental +1 && (conjunction)",
+            "308 structural +1 if",
+            "309 fundamental +1 && (conjunction)",
+            "310 fundamental +1 && (conjunction)",
         ],
     );
 }
@@ -168,14 +168,14 @@ fn scores_my_method_at_9() {
     assert_evidence(
         &outline,
         [
-            "358 R6 structural +1 if",
-            "359 R6 structural +1 for",
-            "359 R6 nesting +1 for (if branch @358)",
-            "360 R6 structural +1 while",
-            "360 R6 nesting +2 while (if branch @358 › loop body @359)",
-            "363 R6 structural +1 catch",
-            "364 R6 structural +1 if",
-            "364 R6 nesting +1 if (catch body @363)",
+            "358 structural +1 if",
+            "359 structural +1 for",
+            "359 nesting +1 for (if branch @358)",
+            "360 structural +1 while",
+            "360 nesting +2 while (if branch @358 › loop body @359)",
+            "363 structural +1 catch",
+            "364 structural +1 if",
+            "364 nesting +1 if (catch body @363)",
         ],
     );
 }
@@ -194,8 +194,8 @@ fn scores_my_method_2_at_2_through_its_lambda() {
     assert_evidence(
         &outline,
         [
-            "379 R6 structural +1 if",
-            "379 R6 nesting +1 if (function body @378)",
+            "379 structural +1 if",
+            "379 nesting +1 if (function body @378)",
         ],
     );
 }
@@ -217,8 +217,8 @@ fn scores_my_method_2_under_preprocessor_conditional_at_2_where_the_spec_publish
     assert_evidence(
         &outline,
         [
-            "387 R6 structural +1 if",
-            "387 R6 nesting +1 if (function body @386)",
+            "387 structural +1 if",
+            "387 nesting +1 if (function body @386)",
         ],
     );
 }
@@ -244,11 +244,11 @@ fn scores_cobol_else_holding_only_an_if_as_else_if() {
     assert_evidence(
         &outline,
         [
-            "528 R6 structural +1 IF",
-            "531 R7 hybrid +1 ELSE IF",
-            "534 R7 hybrid +1 ELSE IF",
-            "536 R6 structural +1 IF",
-            "536 R6 nesting +1 IF (else-if branch @534)",
+            "528 structural +1 IF",
+            "531 hybrid +1 ELSE IF",
+            "534 hybrid +1 ELSE IF",
+            "536 structural +1 IF",
+            "536 nesting +1 IF (else-if branch @534)",
         ],
     );
 }
@@ -262,7 +262,7 @@ fn scores_function_of_a_declarative_outer_function_on_its_own_at_depth_zero() {
     let outline = file([grouping().holds([code(), my_fun])]);
 
     assert_scores(&outline, ["bar.myFun @572: 1"]);
-    assert_evidence(&outline, ["573 R6 structural +1 if"]);
+    assert_evidence(&outline, ["573 structural +1 if"]);
 }
 
 #[test]
@@ -281,9 +281,9 @@ fn scores_non_declarative_outer_function_with_its_inner_function_one_level_deepe
     assert_evidence(
         &outline,
         [
-            "582 R6 structural +1 if",
-            "587 R6 structural +1 if",
-            "587 R6 nesting +1 if (function body @586)",
+            "582 structural +1 if",
+            "587 structural +1 if",
+            "587 nesting +1 if (function body @586)",
         ],
     );
 }
@@ -326,8 +326,8 @@ fn scores_python_decorators_by_their_inner_functions() {
         &outline,
         "not_a_decorator",
         [
-            "623 R6 structural +1 if",
-            "623 R6 nesting +1 if (function body @622)",
+            "623 structural +1 if",
+            "623 nesting +1 if (function body @622)",
         ],
     );
 }
@@ -370,19 +370,19 @@ fn scores_overridden_symbol_from_at_19() {
     assert_evidence(
         &outline,
         [
-            "702 R6 structural +1 if",
-            "708 R6 structural +1 for",
-            "709 R6 structural +1 if",
-            "709 R6 nesting +1 if (loop body @708)",
-            "710 R8 fundamental +1 && (conjunction)",
-            "713 R6 structural +1 if",
-            "713 R6 nesting +2 if (loop body @708 › if branch @709)",
-            "716 R6 structural +1 if",
-            "716 R6 nesting +3 if (loop body @708 › if branch @709 › if branch @713)",
-            "717 R6 structural +1 if",
-            "717 R6 nesting +4 if (loop body @708 › if branch @709 › if branch @713 › if branch @716)",
-            "720 R7 hybrid +1 else if",
-            "727 R6 structural +1 if",
+            "702 structural +1 if",
+            "708 structural +1 for",
+            "709 structural +1 if",
+            "709 nesting +1 if (loop body @708)",
+            "710 fundamental +1 && (conjunction)",
+            "713 structural +1 if",
+            "713 nesting +2 if (loop body @708 › if branch @709)",
+            "716 structural +1 if",
+            "716 nesting +3 if (loop body @708 › if branch @709 › if branch @713)",
+            "717 structural +1 if",
+            "717 nesting +4 if (loop body @708 › if branch @709 › if branch @713 › if branch @716)",
+            "720 hybrid +1 else if",
+            "727 structural +1 if",
         ],
     );
 }
@@ -436,29 +436,29 @@ fn scores_add_version_at_35() {
     assert_evidence(
         &outline,
         [
-            "749 R6 structural +1 while",
-            "752 R6 structural +1 if",
-            "752 R6 nesting +1 if (loop body @749)",
-            "753 R6 structural +1 if",
-            "753 R6 nesting +2 if (loop body @749 › if branch @752)",
-            "756 R6 structural +1 if",
-            "756 R6 nesting +2 if (loop body @749 › if branch @752)",
-            "757 R6 structural +1 for",
-            "757 R6 nesting +3 for (loop body @749 › if branch @752 › if branch @756)",
-            "762 R6 structural +1 if",
-            "762 R6 nesting +4 if (loop body @749 › if branch @752 › if branch @756 › loop body @757)",
-            "765 R6 structural +1 if",
-            "765 R6 nesting +4 if (loop body @749 › if branch @752 › if branch @756 › loop body @757)",
-            "766 R8 fundamental +1 && (conjunction)",
-            "776 R6 structural +1 catch",
-            "776 R6 nesting +1 catch (loop body @749)",
-            "781 R6 structural +1 if",
-            "781 R6 nesting +2 if (loop body @749 › catch body @776)",
-            "782 R8 fundamental +1 && (conjunction)",
-            "785 R6 structural +1 catch",
-            "785 R6 nesting +2 catch (loop body @749 › catch body @776)",
-            "788 R6 structural +1 catch",
-            "788 R6 nesting +1 catch (loop body @749)",
+            "749 structural +1 while",
+            "752 structural +1 if",
+            "752 nesting +1 if (loop body @749)",
+            "753 structural +1 if",
+            "753 nesting +2 if (loop body @749 › if branch @752)",
+            "756 structural +1 if",
+            "756 nesting +2 if (loop body @749 › if branch @752)",
+            "757 structural +1 for",
+            "757 nesting +3 for (loop body @749 › if branch @752 › if branch @756)",
+            "762 structural +1 if",
+            "762 nesting +4 if (loop body @749 › if branch @752 › if branch @756 › loop body @757)",
+            "765 structural +1 if",
+            "765 nesting +4 if (loop body @749 › if branch @752 › if branch @756 › loop body @757)",
+            "766 fundamental +1 && (conjunction)",
+            "776 structural +1 catch",
+            "776 nesting +1 catch (loop body @749)",
+            "781 structural +1 if",
+            "781 nesting +2 if (loop body @749 › catch body @776)",
+            "782 fundamental +1 && (conjunction)",
+            "785 structural +1 catch",
+            "785 nesting +2 catch (loop body @749 › catch body @776)",
+            "788 structural +1 catch",
+            "788 nesting +1 catch (loop body @749)",
         ],
     );
 }
@@ -510,23 +510,23 @@ fn scores_to_regexp_at_20() {
     assert_evidence(
         &outline,
         [
-            "812 R8 fundamental +1 || (disjunction)",
-            "813 R6 structural +1 ?",
-            "815 R6 structural +1 while",
-            "818 R6 structural +1 if",
-            "818 R6 nesting +1 if (loop body @815)",
-            "820 R7 hybrid +1 else if",
-            "821 R6 structural +1 if",
-            "821 R6 nesting +2 if (loop body @815 › else-if branch @820)",
-            "822 R8 fundamental +1 && (conjunction)",
-            "824 R6 structural +1 if",
-            "824 R6 nesting +3 if (loop body @815 › else-if branch @820 › if branch @821)",
-            "825 R8 fundamental +1 && (conjunction)",
-            "829 R7 hybrid +1 else",
-            "833 R7 hybrid +1 else",
-            "836 R7 hybrid +1 else if",
-            "838 R7 hybrid +1 else if",
-            "840 R7 hybrid +1 else",
+            "812 fundamental +1 || (disjunction)",
+            "813 structural +1 ?",
+            "815 structural +1 while",
+            "818 structural +1 if",
+            "818 nesting +1 if (loop body @815)",
+            "820 hybrid +1 else if",
+            "821 structural +1 if",
+            "821 nesting +2 if (loop body @815 › else-if branch @820)",
+            "822 fundamental +1 && (conjunction)",
+            "824 structural +1 if",
+            "824 nesting +3 if (loop body @815 › else-if branch @820 › if branch @821)",
+            "825 fundamental +1 && (conjunction)",
+            "829 hybrid +1 else",
+            "833 hybrid +1 else",
+            "836 hybrid +1 else if",
+            "838 hybrid +1 else if",
+            "840 hybrid +1 else",
         ],
     );
 }
@@ -583,21 +583,21 @@ fn scores_save_at_20() {
     assert_evidence(
         &outline,
         [
-            "864 R6 structural +1 if",
-            "869 R8 fundamental +1 || (disjunction)",
-            "872 R6 structural +1 if",
-            "872 R6 nesting +1 if (function body @871)",
-            "873 R8 fundamental +1 && (conjunction)",
-            "877 R6 structural +1 ?",
-            "877 R6 nesting +1 ? (function body @871)",
-            "885 R6 structural +1 if",
-            "885 R6 nesting +2 if (function body @871 › function body @878)",
-            "890 R7 hybrid +1 else",
-            "891 R6 structural +1 if",
-            "891 R6 nesting +3 if (function body @871 › function body @878 › else branch @890)",
-            "897 R6 structural +1 if",
-            "897 R6 nesting +3 if (function body @871 › function body @878 › else branch @890)",
-            "906 R8 fundamental +1 && (conjunction)",
+            "864 structural +1 if",
+            "869 fundamental +1 || (disjunction)",
+            "872 structural +1 if",
+            "872 nesting +1 if (function body @871)",
+            "873 fundamental +1 && (conjunction)",
+            "877 structural +1 ?",
+            "877 nesting +1 ? (function body @871)",
+            "885 structural +1 if",
+            "885 nesting +2 if (function body @871 › function body @878)",
+            "890 hybrid +1 else",
+            "891 structural +1 if",
+            "891 nesting +3 if (function body @871 › function body @878 › else branch @890)",
+            "897 structural +1 if",
+            "897 nesting +3 if (function body @871 › function body @878 › else branch @890)",
+            "906 fundamental +1 && (conjunction)",
         ],
     );
 }
