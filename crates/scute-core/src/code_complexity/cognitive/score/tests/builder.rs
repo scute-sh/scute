@@ -133,17 +133,25 @@ fn add_all(outline: &mut Outline, nodes: Vec<Node>) -> Vec<ElementId> {
     nodes.into_iter().map(|node| add(outline, node)).collect()
 }
 
-/// Each scored function as `name @line: score`.
-pub fn summary(scores: &[FunctionScore]) -> Vec<String> {
+/// Asserts each scored function, written `name @line: score`, in the order reported.
+pub fn assert_scores<const N: usize>(outline: &Outline, expected: [&str; N]) {
+    assert_eq!(summary(&score(outline)), expected);
+}
+
+/// Asserts the evidence of the outline's only scored function, one entry per line, written like
+/// the model's tables: `line rule kind +amount label (detail)`.
+pub fn assert_evidence<const N: usize>(outline: &Outline, expected: [&str; N]) {
+    assert_eq!(evidence(outline), expected);
+}
+
+fn summary(scores: &[FunctionScore]) -> Vec<String> {
     scores
         .iter()
         .map(|s| format!("{} @{}: {}", s.name, s.line, s.score))
         .collect()
 }
 
-/// The evidence of the outline's only scored function, one line per entry, written like the
-/// model's tables: `line rule kind +amount label`.
-pub fn evidence(outline: &Outline) -> Vec<String> {
+fn evidence(outline: &Outline) -> Vec<String> {
     let scores = score(outline);
     let [only] = scores.as_slice() else {
         panic!("expected one scored function, got {:?}", summary(&scores));
