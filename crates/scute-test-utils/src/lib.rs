@@ -118,6 +118,21 @@ pub(crate) enum CheckInput {
     },
 }
 
+/// The path of the `scute` executable Cargo built, wherever Cargo put it.
+/// Hand it to [`Scute::new`] or [`McpTestClient::connect`](mcp::McpTestClient::connect).
+///
+/// It expands to `env!("CARGO_BIN_EXE_scute")` in the calling crate, so it
+/// only compiles in the integration tests of the package that builds scute.
+#[macro_export]
+macro_rules! scute_binary {
+    () => {
+        env!(
+            "CARGO_BIN_EXE_scute",
+            "scute_binary!() only works in the integration tests of the package that builds scute"
+        )
+    };
+}
+
 trait Backend {
     fn run_check(&self, dir: TempDir, working_dir: &Path, input: &CheckInput) -> CheckResult;
     fn list_checks(&self, dir: TempDir) -> ListChecksResult;
@@ -133,13 +148,13 @@ pub struct Scute {
 impl Scute {
     /// Drives the `scute` executable at `binary` through `interface`.
     ///
-    /// Only the integration tests of the package that builds the executable
-    /// know where Cargo put it, so they hand it over:
+    /// Integration tests of the package that builds scute pass
+    /// [`scute_binary!()`](crate::scute_binary) as `binary`:
     ///
-    /// ```ignore
+    /// ```no_run
     /// use scute_test_utils::{Interface, Scute};
     ///
-    /// let scute = Scute::new(env!("CARGO_BIN_EXE_scute"), Interface::Cli);
+    /// let scute = Scute::new("path/to/scute", Interface::Cli);
     /// ```
     pub fn new(binary: impl AsRef<Path>, interface: Interface) -> Self {
         let binary = binary.as_ref().to_path_buf();
@@ -163,8 +178,7 @@ impl Scute {
     /// ```no_run
     /// use scute_test_utils::{Interface, PackageManager, Scute};
     ///
-    /// # let scute_binary = "scute";
-    /// Scute::new(scute_binary, Interface::Cli)
+    /// Scute::new("path/to/scute", Interface::Cli)
     ///     .package_manager(PackageManager::Cargo)
     ///     .dependency("itoa", "=0.4.8")
     ///     .dependency_freshness()
