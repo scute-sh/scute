@@ -452,6 +452,87 @@ mod r9_operands_are_ordinary_code {
     }
 }
 
+mod r10_shorthand {
+    use super::*;
+
+    #[test]
+    fn treats_null_safe_operator_as_an_operand_and_charges_nothing_for_it() {
+        // a ?? b || c
+        let null_safe = block([code(), code()]);
+        let outline = file([function("f", 1).body([logical([or((2, 7))], [null_safe, code()])])]);
+
+        assert_evidence(&outline, ["2 R8 fundamental +1 || (disjunction)"]);
+    }
+
+    #[test]
+    fn charges_logical_assignment_nothing_and_scores_its_value() {
+        // x ||= y && z
+        let value = logical([and((2, 9))], [code(), code()]);
+        let outline = file([function("f", 1).body([block([code(), value])])]);
+
+        assert_evidence(&outline, ["2 R8 fundamental +1 && (conjunction)"]);
+    }
+}
+
+mod r11_jumps {
+    use super::*;
+
+    #[test]
+    fn charges_jump_to_a_label_one_fundamental_increment_at_any_depth() {
+        let outline = file([
+            function("find", 1).body([loop_("for", 2).body([jump_to_label(
+                3,
+                "continue OUT",
+                "OUT",
+            )])]),
+        ]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R6 structural +1 for",
+                "3 R11 fundamental +1 continue OUT (label OUT)",
+            ],
+        );
+    }
+
+    #[test]
+    fn charges_jump_across_two_levels_or_more_but_not_across_one() {
+        let outline = file([function("scan", 1).body([
+            jump_by_levels(2, "break 1", 1),
+            jump_by_levels(3, "break 2", 2),
+        ])]);
+
+        assert_evidence(&outline, ["3 R11 fundamental +1 break 2 (2 levels)"]);
+    }
+}
+
+mod r13_everything_else_is_neutral {
+    use super::*;
+
+    #[test]
+    fn charges_nothing_for_neutral_code_and_opens_no_level_for_it() {
+        let outline = file([function("f", 1).body([try_([block([block([if_(4)])])])])]);
+
+        assert_evidence(&outline, ["4 R6 structural +1 if"]);
+    }
+
+    #[test]
+    fn charges_nothing_for_jump_without_target() {
+        let outline =
+            file([function("f", 1).body([loop_("for", 2).body([jump_without_target()])])]);
+
+        assert_evidence(&outline, ["2 R6 structural +1 for"]);
+    }
+
+    #[test]
+    fn scores_parts_a_neutral_construct_claims_as_plain_code() {
+        let outline = file([function("f", 1).body([neutral_claiming([if_(2)])])]);
+
+        assert_evidence(&outline, ["2 R6 structural +1 if"]);
+    }
+}
+
 mod r14_score_and_evidence {
     use super::*;
 

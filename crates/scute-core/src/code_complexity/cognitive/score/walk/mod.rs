@@ -1,7 +1,7 @@
 mod chain;
 mod logical;
 
-use crate::code_complexity::cognitive::kind::{Catch, ElseClause, Kind};
+use crate::code_complexity::cognitive::kind::{Catch, ElseClause, Kind, Target};
 use crate::code_complexity::cognitive::outline::{ElementId, FunctionId, Mark, Outline, Position};
 use crate::code_complexity::cognitive::score::evidence::{
     Detail, Evidence, Level, LevelKind, Rule,
@@ -76,7 +76,10 @@ impl Walk<'_> {
                 else_clause,
             } => self.try_(&element.rest, catches, else_clause.as_ref()),
             Kind::Logical { .. } => self.logical(id),
-            Kind::Grouping { .. } | Kind::Parentheses | Kind::Neutral { .. } => {
+            Kind::Jump { keyword, target } => self.jump(keyword, target),
+            Kind::Grouping { .. } | Kind::Parentheses => self.region(&element.rest),
+            Kind::Neutral { parts } => {
+                self.region(parts);
                 self.region(&element.rest);
             }
         }
@@ -139,6 +142,17 @@ impl Walk<'_> {
     fn standalone_else(&mut self, clause: Option<&ElseClause<ElementId, Mark>>) {
         if let Some(clause) = clause {
             self.else_clause(&clause.keyword, &clause.branch);
+        }
+    }
+
+    /// R11, D11: a jump to a label always counts, a jump by k levels when k is 2 or more.
+    fn jump(&mut self, keyword: &Mark, target: &Target) {
+        let counts = match target {
+            Target::Label(_) => true,
+            Target::Levels(levels) => *levels >= 2,
+        };
+        if counts {
+            self.entry(keyword, 1, Rule::R11, Detail::Jump(target.clone()));
         }
     }
 

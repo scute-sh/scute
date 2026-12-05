@@ -2,7 +2,7 @@
 //! same vocabulary as the outline; `file` flattens a tree of them into an `Outline`.
 
 use crate::code_complexity::cognitive::kind::{
-    Catch, Connective, ElseClause, ElsePart, Kind, Naming, Operator,
+    Catch, Connective, ElseClause, ElsePart, Kind, Naming, Operator, Target,
 };
 use crate::code_complexity::cognitive::outline::{Element, ElementId, Mark, Outline, Position};
 use crate::code_complexity::cognitive::score::{
@@ -57,6 +57,18 @@ pub fn code() -> Node {
 /// Neutral code holding `nodes`: a block, a `try`, a label, a negation.
 pub fn block(nodes: impl IntoIterator<Item = Node>) -> Node {
     node(Kind::Neutral { parts: vec![] }).header(nodes)
+}
+
+/// `return`, `throw`, a plain `break`: neutral code (C26).
+pub fn jump_without_target() -> Node {
+    code()
+}
+
+/// Neutral code that claims `parts` explicitly instead of leaving them as its plain code.
+pub fn neutral_claiming(parts: impl IntoIterator<Item = Node>) -> Node {
+    node(Kind::Neutral {
+        parts: parts.into_iter().collect(),
+    })
 }
 
 pub fn function(name: &str, line: u32) -> Node {
@@ -132,6 +144,22 @@ pub fn try_(nodes: impl IntoIterator<Item = Node>) -> Node {
         else_clause: None,
     })
     .header(nodes)
+}
+
+/// A jump spelled `label` that names `target`: `continue OUT`, `break done`.
+pub fn jump_to_label(at: impl Into<At>, label: &str, target: &str) -> Node {
+    node(Kind::Jump {
+        keyword: mark(at, label),
+        target: Target::Label(target.to_owned()),
+    })
+}
+
+/// A jump spelled `label` that names a number of levels: `break 2`.
+pub fn jump_by_levels(at: impl Into<At>, label: &str, levels: u32) -> Node {
+    node(Kind::Jump {
+        keyword: mark(at, label),
+        target: Target::Levels(levels),
+    })
 }
 
 /// Binary logical operators in one element, with their operands.
@@ -364,6 +392,7 @@ fn add(outline: &mut Outline, node: Node) -> ElementId {
         Kind::Grouping { naming } => Kind::Grouping { naming },
         Kind::Logical { operators } => Kind::Logical { operators },
         Kind::Parentheses => Kind::Parentheses,
+        Kind::Jump { keyword, target } => Kind::Jump { keyword, target },
         Kind::Neutral { parts } => Kind::Neutral {
             parts: add_all(outline, parts),
         },
@@ -422,6 +451,8 @@ fn render(entry: &Evidence) -> String {
     match &entry.detail {
         Detail::None => line,
         Detail::Nesting(levels) => format!("{line} ({})", chain(levels)),
+        Detail::Jump(Target::Label(label)) => format!("{line} (label {label})"),
+        Detail::Jump(Target::Levels(levels)) => format!("{line} ({levels} levels)"),
         Detail::Run(connective) => format!("{line} ({})", connective_name(*connective)),
     }
 }

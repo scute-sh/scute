@@ -47,6 +47,8 @@ pub enum Kind<P, M> {
     Logical { operators: Vec<Operator<M>> },
     /// C20. Its inner expression stays unclaimed.
     Parentheses,
+    /// C26, a jump that designates a label or a number. A jump that designates neither is `Neutral`.
+    Jump { keyword: M, target: Target },
     /// Everything that earns nothing and opens no level.
     Neutral { parts: Vec<P> },
 }
@@ -96,4 +98,12 @@ pub enum Connective {
     Conjunction,
     Disjunction,
     ExclusiveOr,
+}
+
+/// C26: a label, or a number k. The scorer decides which count (R11), so `Levels(1)` is a
+/// valid answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    Label(String),
+    Levels(u32),
 }
