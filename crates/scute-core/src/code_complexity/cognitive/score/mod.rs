@@ -3,12 +3,13 @@
 mod evidence;
 mod names;
 mod recursion;
+mod stack;
 mod walk;
 
 use std::collections::HashMap;
 
 pub use evidence::{
-    Evidence, FunctionRef, FunctionScore, Increment, IncrementKind, Level, LevelKind,
+    Evidence, FunctionRef, FunctionScore, Increment, IncrementKind, Level, LevelKind, Levels,
 };
 
 use super::outline::{FunctionId, Outline};
@@ -50,7 +51,7 @@ fn assemble(
             FunctionScore {
                 name: names.reported(f).to_owned(),
                 line: names.location(f).at.line,
-                score: evidence.iter().map(Evidence::amount).sum(),
+                score: evidence.iter().map(|entry| u64::from(entry.amount())).sum(),
                 evidence,
             }
         })

@@ -470,7 +470,7 @@ fn parenthesize(element: &mut Node) {
 }
 
 /// Scores without their reported names, which name the groupings around each function.
-fn unnamed(scores: &[FunctionScore]) -> Vec<(u32, u32, Vec<Evidence>)> {
+fn unnamed(scores: &[FunctionScore]) -> Vec<(u32, u64, Vec<Evidence>)> {
     scores
         .iter()
         .map(|s| (s.line, s.score, s.evidence.clone()))

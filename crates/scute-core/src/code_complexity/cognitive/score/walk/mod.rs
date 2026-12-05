@@ -9,7 +9,9 @@ use chain::Clause;
 
 use crate::code_complexity::cognitive::kind::{Catch, ElseClause, Kind, Target};
 use crate::code_complexity::cognitive::outline::{ElementId, FunctionId, Mark, Outline, Position};
-use crate::code_complexity::cognitive::score::evidence::{Evidence, Increment, Level, LevelKind};
+use crate::code_complexity::cognitive::score::evidence::{
+    Evidence, Increment, Level, LevelKind, Levels,
+};
 
 /// An increment, owned by the scored function it belongs to.
 pub struct Entry {
@@ -53,7 +55,7 @@ pub struct CallMade {
 pub fn walk(outline: &Outline) -> Walked {
     let mut walk = Walk {
         outline,
-        levels: vec![],
+        levels: Levels::default(),
         enclosing: vec![],
         walked: Walked {
             scored: vec![],
@@ -69,7 +71,7 @@ pub fn walk(outline: &Outline) -> Walked {
 struct Walk<'o> {
     outline: &'o Outline,
     /// The levels around the current element, inside its scored function, outermost first.
-    levels: Vec<Level>,
+    levels: Levels,
     /// The functions enclosing the current element, outermost first. The outermost one is the
     /// scored function that owns what the walk charges.
     enclosing: Vec<FunctionId>,
@@ -250,14 +252,13 @@ impl Walk<'_> {
 
     /// A region one level deeper. Outside every function, nothing nests.
     fn governed(&mut self, level: Level, region: &[ElementId]) {
-        let nests = self.owner().is_some();
-        if nests {
-            self.levels.push(level);
+        if self.owner().is_none() {
+            return self.region(region);
         }
+        let around = self.levels.clone();
+        self.levels = around.within(level);
         self.region(region);
-        if nests {
-            self.levels.pop();
-        }
+        self.levels = around;
     }
 
     /// One for the structure, and one for each level around it.

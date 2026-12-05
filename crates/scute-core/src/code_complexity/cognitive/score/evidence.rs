@@ -1,6 +1,9 @@
 //! What the scorer reports: each scored function with one evidence entry per increment.
 //! Amounts and levels come from the scoring rules, every word from the outline's labels.
 
+use std::fmt;
+
+use super::stack::Stack;
 use crate::code_complexity::cognitive::kind::{Connective, Label, Target};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,7 +14,7 @@ pub struct FunctionScore {
     /// The line its name is written on.
     pub line: u32,
     /// The sum of its evidence's amounts.
-    pub score: u32,
+    pub score: u64,
     /// In source order, a structure's entry before the entry for its nesting.
     pub evidence: Vec<Evidence>,
 }
@@ -32,8 +35,8 @@ pub enum Increment {
     /// A structure that breaks the flow and opens a level: a conditional, a ternary, a switch,
     /// a loop, a catch clause.
     Structure,
-    /// What a structure pays for its depth: one for each level around it, outermost first.
-    Nesting(Vec<Level>),
+    /// What a structure pays for its depth: one for each level around it.
+    Nesting(Levels),
     /// An else-if or an else, of a chain, a loop or a `try`. It opens a level but pays nothing
     /// for its depth.
     Else,
@@ -59,10 +62,12 @@ impl Evidence {
     /// One for each level a nesting increment counts, one for any other increment.
     pub fn amount(&self) -> u32 {
         match &self.increment {
-            Increment::Nesting(levels) => {
-                u32::try_from(levels.len()).expect("fewer levels than fit in u32")
-            }
-            _ => 1,
+            Increment::Nesting(levels) => u32::try_from(levels.len()).unwrap_or(u32::MAX),
+            Increment::Structure
+            | Increment::Else
+            | Increment::Run(_)
+            | Increment::Jump(_)
+            | Increment::Recursion(_) => 1,
         }
     }
 
@@ -106,3 +111,45 @@ pub enum LevelKind {
     CatchBody,
     FunctionBody,
 }
+
+/// The levels around a structure, outermost first. Structures nested in the same regions share
+/// the levels they have in common, so deep code costs one link per structure, not a copy of
+/// every level around it.
+#[derive(Clone, Default)]
+pub struct Levels(Stack<Level>);
+
+impl Levels {
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Every level, outermost first.
+    pub fn iter(&self) -> impl Iterator<Item = &Level> {
+        let mut innermost_first: Vec<&Level> = self.0.iter().collect();
+        innermost_first.reverse();
+        innermost_first.into_iter()
+    }
+
+    /// These levels with `level` inside them.
+    pub(super) fn within(&self, level: Level) -> Self {
+        Self(self.0.push(level))
+    }
+}
+
+impl fmt::Debug for Levels {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+impl PartialEq for Levels {
+    fn eq(&self, other: &Self) -> bool {
+        self.len() == other.len() && self.iter().eq(other.iter())
+    }
+}
+
+impl Eq for Levels {}
