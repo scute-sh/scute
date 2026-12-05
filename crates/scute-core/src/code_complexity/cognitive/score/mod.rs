@@ -1,6 +1,7 @@
 //! Scores an outline: one walk, the recursion among the calls it found, then each scored
 //! function's evidence.
 
+mod entry;
 mod evidence;
 mod malformed;
 mod names;
@@ -15,7 +16,8 @@ pub use evidence::{
 };
 pub use malformed::MalformedOutline;
 
-use super::outline::{FunctionId, Mark, Outline};
+use super::outline::{FunctionId, Outline};
+use entry::Entry;
 use walk::Scored;
 
 /// Every scored function of the outline with its evidence, in source order, or what makes the
@@ -27,29 +29,6 @@ pub fn score(outline: &Outline) -> Result<Vec<FunctionScore>, MalformedOutline> 
         walked.scored,
         walked.entries.into_iter().chain(cycles),
     ))
-}
-
-/// An increment, owned by the scored function it belongs to.
-pub struct Entry {
-    owner: FunctionId,
-    /// Where it's charged, to sort entries in source order.
-    byte: usize,
-    evidence: Evidence,
-}
-
-impl Entry {
-    /// An increment owned by `owner`, located and labelled by `mark`.
-    pub fn at(owner: FunctionId, mark: &Mark, increment: Increment) -> Self {
-        Self {
-            owner,
-            byte: mark.at.byte,
-            evidence: Evidence {
-                line: mark.at.line,
-                label: mark.label.clone(),
-                increment,
-            },
-        }
-    }
 }
 
 /// Each scored function with its entries in source order, summed. Entries at the same

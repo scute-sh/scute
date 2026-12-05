@@ -14,7 +14,7 @@ use crate::code_complexity::cognitive::kind::{
 use crate::code_complexity::cognitive::outline::{
     Element, ElementId, FunctionId, Mark, Outline, Position,
 };
-use crate::code_complexity::cognitive::score::Entry;
+use crate::code_complexity::cognitive::score::entry::Entry;
 use crate::code_complexity::cognitive::score::evidence::{Increment, Level, Levels, Region};
 use crate::code_complexity::cognitive::score::malformed::MalformedOutline;
 use crate::code_complexity::cognitive::score::names::{self, Name};

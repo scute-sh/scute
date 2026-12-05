@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::code_complexity::cognitive::outline::FunctionId;
-use crate::code_complexity::cognitive::score::Entry;
+use crate::code_complexity::cognitive::score::entry::Entry;
 use crate::code_complexity::cognitive::score::evidence::Increment;
 use crate::code_complexity::cognitive::score::names::Name;
 use crate::code_complexity::cognitive::score::walk::CallMade;
