@@ -119,20 +119,21 @@ impl Graph {
         graph
     }
 
+    /// An edge from `from` to `to`, once however many calls make it.
     fn link(&mut self, from: FunctionId, to: FunctionId) {
-        self.node(to);
-        let new = self.edges.insert((from, to));
-        let successors = self.node(from);
-        if new {
-            successors.push(to);
+        self.register(from);
+        self.register(to);
+        if self.edges.insert((from, to)) {
+            self.successors.entry(from).or_default().push(to);
         }
     }
 
-    fn node(&mut self, f: FunctionId) -> &mut Vec<FunctionId> {
+    /// `f` as a node of the graph, in the order functions first come up.
+    fn register(&mut self, f: FunctionId) {
         if !self.successors.contains_key(&f) {
             self.nodes.push(f);
+            self.successors.insert(f, vec![]);
         }
-        self.successors.entry(f).or_default()
     }
 
     fn successors(&self, f: FunctionId) -> &[FunctionId] {
@@ -142,7 +143,7 @@ impl Graph {
     fn reversed(&self) -> Self {
         let mut reversed = Self::default();
         for &from in &self.nodes {
-            reversed.node(from);
+            reversed.register(from);
             for &to in self.successors(from) {
                 reversed.link(to, from);
             }
