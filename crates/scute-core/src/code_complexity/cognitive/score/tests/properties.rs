@@ -110,8 +110,10 @@ proptest! {
         let mut apart = score(&file(first.clone()));
         apart.extend(score(&file(second.clone())));
 
-        let together = score(&file(first.into_iter().chain(second)));
+        let mut together = score(&file(first.into_iter().chain(second)));
 
+        together.sort_by_key(|function| format!("{function:?}"));
+        apart.sort_by_key(|function| format!("{function:?}"));
         prop_assert_eq!(together, apart);
     }
 }

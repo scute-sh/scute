@@ -682,6 +682,15 @@ mod r14_score_and_evidence {
     use super::*;
 
     #[test]
+    fn reports_scored_functions_in_source_order_whatever_the_outline_order() {
+        let outline = file([try_([function("a", 2)])
+            .catch(3, [function("b", 4)])
+            .finally([function("c", 6)])]);
+
+        assert_scores(&outline, ["a @2: 0", "b @4: 0", "c @6: 0"]);
+    }
+
+    #[test]
     fn lists_evidence_in_source_order_and_sums_it_into_the_score() {
         let outline = file([function("close", 1).body([try_([block([if_(3)])])
             .catch(4, [block([if_(5)])])

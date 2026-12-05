@@ -121,8 +121,9 @@ pub fn assemble(facts: &Facts, walked: Walked) -> Vec<FunctionScore> {
         debug_assert!(entry.evidence.is_consistent(), "{:?}", entry.evidence);
         owned.entry(entry.owner).or_default().push(entry.evidence);
     }
-    walked
-        .scored
+    let mut scored = walked.scored;
+    scored.sort_by_key(|&f| facts.location(f).at.byte);
+    scored
         .into_iter()
         .map(|f| {
             let evidence = owned.remove(&f).unwrap_or_default();
