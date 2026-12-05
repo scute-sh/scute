@@ -15,6 +15,9 @@ pub enum Kind<P, M> {
         header: Vec<P>,
         body: Vec<P>,
     },
+    /// C7, D9. Holds declarations under a name and isn't a unit. Claims nothing: everything it
+    /// holds is its plain code, at its own level.
+    Grouping { naming: Naming<M> },
     /// C8. The else part is read by R3.
     Conditional {
         keyword: M,
@@ -40,6 +43,10 @@ pub enum Kind<P, M> {
         catches: Vec<Catch<P, M>>,
         else_clause: Option<ElseClause<P, M>>,
     },
+    /// C19. One or more operators; its operands stay unclaimed. The scorer sorts operators (C23).
+    Logical { operators: Vec<Operator<M>> },
+    /// C20. Its inner expression stays unclaimed.
+    Parentheses,
     /// Everything that earns nothing and opens no level.
     Neutral { parts: Vec<P> },
 }
@@ -75,4 +82,18 @@ pub struct ElseClause<P, M> {
 pub struct Catch<P, M> {
     pub keyword: M,
     pub body: Vec<P>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Operator<M> {
+    pub mark: M,
+    pub connective: Connective,
+}
+
+/// C19, D15.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Connective {
+    Conjunction,
+    Disjunction,
+    ExclusiveOr,
 }

@@ -1,4 +1,5 @@
 use super::builder::*;
+use crate::code_complexity::cognitive::kind::Connective;
 
 mod r1_scope_and_ownership {
     use super::*;
@@ -15,6 +16,17 @@ mod r1_scope_and_ownership {
         let outline = file([if_(1).then([function("trace", 2).body([if_(3)])])]);
 
         assert_scores(&outline, ["trace @2: 1"]);
+    }
+
+    #[test]
+    fn scores_each_function_of_a_grouping_from_depth_zero_and_charges_nobody_for_its_own_code() {
+        let outline = file([grouping().holds([
+            ternary(2),
+            function("show", 3).body([if_(4)]),
+            function("hide", 6).body([if_(7)]),
+        ])]);
+
+        assert_scores(&outline, ["show @3: 1", "hide @6: 1"]);
     }
 }
 
@@ -52,6 +64,25 @@ mod r2_functions_and_levels {
                 "2 R6 structural +1 if",
                 "3 R6 structural +1 if",
                 "3 R6 nesting +1 if (function body @2)",
+            ],
+        );
+    }
+
+    #[test]
+    fn counts_grouping_inside_a_function_in_that_function_without_a_level_of_its_own() {
+        let outline =
+            file([function("outer", 1)
+                .body([if_(2)
+                    .then([grouping().holds([ternary(3), function("run", 4).body([if_(5)])])])])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R6 structural +1 if",
+                "3 R6 structural +1 ?",
+                "3 R6 nesting +1 ? (if branch @2)",
+                "5 R6 structural +1 if",
+                "5 R6 nesting +2 if (if branch @2 › function body @4)",
             ],
         );
     }
@@ -295,6 +326,127 @@ mod r7_hybrid_increments {
                 "5 R7 hybrid +1 else",
                 "6 R6 structural +1 ?",
                 "6 R6 nesting +1 ? (else branch @5)",
+            ],
+        );
+    }
+}
+
+mod r8_runs {
+    use super::*;
+
+    #[test]
+    fn charges_run_of_like_operators_once_at_its_first_operator() {
+        let a_and_b_and_c = logical(
+            [and((2, 9))],
+            [logical([and((2, 4))], [code(), code()]), code()],
+        );
+        let outline = file([function("f", 1).body([a_and_b_and_c])]);
+
+        assert_evidence(&outline, ["2 R8 fundamental +1 && (conjunction)"]);
+    }
+
+    #[test]
+    fn cuts_runs_by_source_order_whatever_the_precedence() {
+        // a || b && c || d, where && binds tighter: (a || (b && c)) || d
+        let b_and_c = logical([and((2, 7))], [code(), code()]);
+        let expression = logical(
+            [or((2, 12))],
+            [logical([or((2, 2))], [code(), b_and_c]), code()],
+        );
+        let outline = file([function("f", 1).body([expression])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R8 fundamental +1 || (disjunction)",
+                "2 R8 fundamental +1 && (conjunction)",
+                "2 R8 fundamental +1 || (disjunction)",
+            ],
+        );
+    }
+
+    #[test]
+    fn continues_run_through_parentheses_that_only_group() {
+        // (a && b) && c
+        let a_and_b = parens(logical([and((2, 3))], [code(), code()]));
+        let outline = file([function("f", 1).body([logical([and((2, 10))], [a_and_b, code()])])]);
+
+        assert_evidence(&outline, ["2 R8 fundamental +1 && (conjunction)"]);
+    }
+
+    #[test]
+    fn runs_operators_by_connective_whatever_their_spelling() {
+        // a & b && c ^ d, on booleans
+        let a_and_b = logical(
+            [operator((2, 2), "&", Connective::Conjunction)],
+            [code(), code()],
+        );
+        let a_and_b_and_c = logical([and((2, 6))], [a_and_b, code()]);
+        let outline =
+            file([function("f", 1).body([logical([xor((2, 11))], [a_and_b_and_c, code()])])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R8 fundamental +1 & (conjunction)",
+                "2 R8 fundamental +1 ^ (exclusive-or)",
+            ],
+        );
+    }
+
+    #[test]
+    fn starts_new_runs_inside_a_negated_group_without_breaking_the_run_around_it() {
+        // a && !(b && c) && d
+        let negated = block([parens(logical([and((2, 10))], [code(), code()]))]);
+        let outline = file([function("f", 1).body([logical(
+            [and((2, 18))],
+            [logical([and((2, 2))], [code(), negated]), code()],
+        )])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R8 fundamental +1 && (conjunction)",
+                "2 R8 fundamental +1 && (conjunction)",
+            ],
+        );
+    }
+}
+
+mod r9_operands_are_ordinary_code {
+    use super::*;
+
+    #[test]
+    fn scores_structure_used_as_operand_at_the_level_around_the_expression() {
+        // if (x) { ok && (y ? a : b) }
+        let operand = parens(ternary((3, 12)));
+        let outline = file([
+            function("f", 1).body([if_(2).then([logical([and((3, 5))], [code(), operand])])])
+        ]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R6 structural +1 if",
+                "3 R8 fundamental +1 && (conjunction)",
+                "3 R6 structural +1 ?",
+                "3 R6 nesting +1 ? (if branch @2)",
+            ],
+        );
+    }
+
+    #[test]
+    fn scores_logical_expression_inside_an_operand_as_an_expression_of_its_own() {
+        // f(a && b) && c
+        let call_argument = block([logical([and((2, 4))], [code(), code()])]);
+        let outline =
+            file([function("f", 1).body([logical([and((2, 11))], [call_argument, code()])])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R8 fundamental +1 && (conjunction)",
+                "2 R8 fundamental +1 && (conjunction)",
             ],
         );
     }

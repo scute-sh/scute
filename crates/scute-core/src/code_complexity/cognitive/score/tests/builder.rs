@@ -1,7 +1,9 @@
 //! Hand-built outlines. A `Node` is an element with its children inline, written in the
 //! same vocabulary as the outline; `file` flattens a tree of them into an `Outline`.
 
-use crate::code_complexity::cognitive::kind::{Catch, ElseClause, ElsePart, Kind, Naming};
+use crate::code_complexity::cognitive::kind::{
+    Catch, Connective, ElseClause, ElsePart, Kind, Naming, Operator,
+};
 use crate::code_complexity::cognitive::outline::{Element, ElementId, Mark, Outline, Position};
 use crate::code_complexity::cognitive::score::{
     Detail, Evidence, FunctionScore, Level, LevelKind, score,
@@ -13,116 +15,170 @@ pub struct Node {
     rest: Vec<Node>,
 }
 
-/// A mark at the start of `line`.
-pub fn mark(line: u32, label: &str) -> Mark {
+/// Where a mark is written: a line, or a line and a column when several marks share a line.
+#[derive(Debug, Clone, Copy)]
+pub struct At {
+    line: u32,
+    column: u32,
+}
+
+impl From<u32> for At {
+    fn from(line: u32) -> Self {
+        Self { line, column: 0 }
+    }
+}
+
+impl From<(u32, u32)> for At {
+    fn from((line, column): (u32, u32)) -> Self {
+        Self { line, column }
+    }
+}
+
+pub fn mark(at: impl Into<At>, label: &str) -> Mark {
+    let At { line, column } = at.into();
     Mark {
         at: Position {
-            byte: line as usize * 1_000,
+            byte: line as usize * 1_000 + column as usize,
             line,
         },
         label: label.to_owned().into(),
     }
 }
 
+fn node(kind: Kind<Node, Mark>) -> Node {
+    Node { kind, rest: vec![] }
+}
+
+/// Plain code that earns nothing: a name, a statement, a negation of `nodes`.
+pub fn code() -> Node {
+    block([])
+}
+
+/// Neutral code holding `nodes`: a block, a `try`, a label, a negation.
+pub fn block(nodes: impl IntoIterator<Item = Node>) -> Node {
+    node(Kind::Neutral { parts: vec![] }).header(nodes)
+}
+
 pub fn function(name: &str, line: u32) -> Node {
-    Node {
-        kind: Kind::Function {
-            mark: mark(line, "function"),
-            naming: Naming {
-                declared: Some(mark(line, name)),
-            },
-            header: vec![],
-            body: vec![],
+    node(Kind::Function {
+        mark: mark(line, "function"),
+        naming: Naming {
+            declared: Some(mark(line, name)),
         },
-        rest: vec![],
-    }
+        header: vec![],
+        body: vec![],
+    })
+}
+
+/// A function with no name.
+pub fn lambda(at: impl Into<At>) -> Node {
+    node(Kind::Function {
+        mark: mark(at, "lambda"),
+        naming: Naming { declared: None },
+        header: vec![],
+        body: vec![],
+    })
+}
+
+/// A grouping with no name, such as a function in a grouping's role that nothing names.
+pub fn grouping() -> Node {
+    node(Kind::Grouping {
+        naming: Naming { declared: None },
+    })
+}
+
+pub fn if_(at: impl Into<At>) -> Node {
+    conditional(at, "if")
+}
+
+/// A conditional spelled `keyword`: `if`, `elif`, `IF`, `unless`.
+pub fn conditional(at: impl Into<At>, keyword: &str) -> Node {
+    node(Kind::Conditional {
+        keyword: mark(at, keyword),
+        then_branch: vec![],
+        else_part: None,
+    })
 }
 
 /// A conditional expression, located at its `?`.
-pub fn ternary(line: u32) -> Node {
-    Node {
-        kind: Kind::Ternary {
-            operator: mark(line, "?"),
-            then_branch: vec![],
-            else_branch: vec![],
-        },
-        rest: vec![],
-    }
+pub fn ternary(at: impl Into<At>) -> Node {
+    node(Kind::Ternary {
+        operator: mark(at, "?"),
+        then_branch: vec![],
+        else_branch: vec![],
+    })
 }
 
-pub fn switch(line: u32) -> Node {
-    Node {
-        kind: Kind::Switch {
-            keyword: mark(line, "switch"),
-            cases: vec![],
-        },
-        rest: vec![],
-    }
+pub fn switch(at: impl Into<At>) -> Node {
+    node(Kind::Switch {
+        keyword: mark(at, "switch"),
+        cases: vec![],
+    })
+}
+
+/// A loop spelled `keyword`: `for`, `while`, `do`.
+pub fn loop_(keyword: &str, at: impl Into<At>) -> Node {
+    node(Kind::Loop {
+        keyword: mark(at, keyword),
+        body: vec![],
+        else_clause: None,
+    })
 }
 
 /// A `try` protecting `nodes`.
 pub fn try_(nodes: impl IntoIterator<Item = Node>) -> Node {
-    Node {
-        kind: Kind::Try {
-            catches: vec![],
-            else_clause: None,
-        },
-        rest: nodes.into_iter().collect(),
+    node(Kind::Try {
+        catches: vec![],
+        else_clause: None,
+    })
+    .header(nodes)
+}
+
+/// Binary logical operators in one element, with their operands.
+pub fn logical(
+    operators: impl IntoIterator<Item = Operator<Mark>>,
+    operands: impl IntoIterator<Item = Node>,
+) -> Node {
+    node(Kind::Logical {
+        operators: operators.into_iter().collect(),
+    })
+    .header(operands)
+}
+
+pub fn and(at: impl Into<At>) -> Operator<Mark> {
+    operator(at, "&&", Connective::Conjunction)
+}
+
+pub fn or(at: impl Into<At>) -> Operator<Mark> {
+    operator(at, "||", Connective::Disjunction)
+}
+
+pub fn xor(at: impl Into<At>) -> Operator<Mark> {
+    operator(at, "^", Connective::ExclusiveOr)
+}
+
+/// An operator spelled `label`, such as `and` or a boolean `&`.
+pub fn operator(at: impl Into<At>, label: &str, connective: Connective) -> Operator<Mark> {
+    Operator {
+        mark: mark(at, label),
+        connective,
     }
 }
 
-/// A loop spelled `keyword`: `for`, `while`, `do`.
-pub fn loop_(keyword: &str, line: u32) -> Node {
-    Node {
-        kind: Kind::Loop {
-            keyword: mark(line, keyword),
-            body: vec![],
-            else_clause: None,
-        },
-        rest: vec![],
-    }
-}
-
-/// Neutral code holding `nodes`: a block, a `try`, a label.
-pub fn block(nodes: impl IntoIterator<Item = Node>) -> Node {
-    Node {
-        kind: Kind::Neutral { parts: vec![] },
-        rest: nodes.into_iter().collect(),
-    }
-}
-
-/// A function with no name.
-pub fn lambda(line: u32) -> Node {
-    Node {
-        kind: Kind::Function {
-            mark: mark(line, "lambda"),
-            naming: Naming { declared: None },
-            header: vec![],
-            body: vec![],
-        },
-        rest: vec![],
-    }
-}
-
-pub fn if_(line: u32) -> Node {
-    conditional(line, "if")
-}
-
-/// A conditional spelled `keyword`: `if`, `elif`, `IF`, `unless`.
-pub fn conditional(line: u32, keyword: &str) -> Node {
-    Node {
-        kind: Kind::Conditional {
-            keyword: mark(line, keyword),
-            then_branch: vec![],
-            else_part: None,
-        },
-        rest: vec![],
-    }
+/// Parentheses around `inner`, only to group it.
+pub fn parens(inner: Node) -> Node {
+    node(Kind::Parentheses).header([inner])
 }
 
 impl Node {
     /// Plain code at the element's own level: a structure's or a function's header (C15).
     pub fn header(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        self.rest.extend(nodes);
+        self
+    }
+
+    /// What a grouping holds: plain code at its own level.
+    pub fn holds(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
         self.rest.extend(nodes);
         self
     }
@@ -305,6 +361,9 @@ fn add(outline: &mut Outline, node: Node) -> ElementId {
                 .collect(),
             else_clause: else_clause.map(|clause| add_else_clause(outline, clause)),
         },
+        Kind::Grouping { naming } => Kind::Grouping { naming },
+        Kind::Logical { operators } => Kind::Logical { operators },
+        Kind::Parentheses => Kind::Parentheses,
         Kind::Neutral { parts } => Kind::Neutral {
             parts: add_all(outline, parts),
         },
@@ -363,6 +422,7 @@ fn render(entry: &Evidence) -> String {
     match &entry.detail {
         Detail::None => line,
         Detail::Nesting(levels) => format!("{line} ({})", chain(levels)),
+        Detail::Run(connective) => format!("{line} ({})", connective_name(*connective)),
     }
 }
 
@@ -386,5 +446,13 @@ fn level_name(kind: LevelKind) -> &'static str {
         LevelKind::LoopBody => "loop body",
         LevelKind::CatchBody => "catch body",
         LevelKind::FunctionBody => "function body",
+    }
+}
+
+fn connective_name(connective: Connective) -> &'static str {
+    match connective {
+        Connective::Conjunction => "conjunction",
+        Connective::Disjunction => "disjunction",
+        Connective::ExclusiveOr => "exclusive-or",
     }
 }

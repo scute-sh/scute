@@ -1,4 +1,5 @@
 mod chain;
+mod logical;
 
 use crate::code_complexity::cognitive::kind::{Catch, ElseClause, Kind};
 use crate::code_complexity::cognitive::outline::{ElementId, FunctionId, Mark, Outline, Position};
@@ -74,7 +75,10 @@ impl Walk<'_> {
                 catches,
                 else_clause,
             } => self.try_(&element.rest, catches, else_clause.as_ref()),
-            Kind::Neutral { .. } => self.region(&element.rest),
+            Kind::Logical { .. } => self.logical(id),
+            Kind::Grouping { .. } | Kind::Parentheses | Kind::Neutral { .. } => {
+                self.region(&element.rest);
+            }
         }
     }
 

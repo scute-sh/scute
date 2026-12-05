@@ -1,5 +1,5 @@
 use super::walk::Walked;
-use crate::code_complexity::cognitive::kind::{Kind, Label};
+use crate::code_complexity::cognitive::kind::{Connective, Kind, Label};
 use crate::code_complexity::cognitive::outline::{FunctionId, Outline};
 use std::collections::HashMap;
 
@@ -24,6 +24,7 @@ pub struct Evidence {
 pub enum Rule {
     R6,
     R7,
+    R8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +32,8 @@ pub enum Detail {
     None,
     /// R6 nesting: one level per unit of the amount, outermost first.
     Nesting(Vec<Level>),
+    /// R8: the connective of the run.
+    Run(Connective),
 }
 
 /// C29.
@@ -39,6 +42,7 @@ pub enum IncrementKind {
     Structural,
     Nesting,
     Hybrid,
+    Fundamental,
 }
 
 impl Evidence {
@@ -48,6 +52,7 @@ impl Evidence {
             (Rule::R6, Detail::Nesting(_)) => IncrementKind::Nesting,
             (Rule::R6, _) => IncrementKind::Structural,
             (Rule::R7, _) => IncrementKind::Hybrid,
+            (Rule::R8, _) => IncrementKind::Fundamental,
         }
     }
 }
