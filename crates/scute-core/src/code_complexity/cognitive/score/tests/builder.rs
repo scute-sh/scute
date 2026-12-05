@@ -403,10 +403,20 @@ impl Node {
     }
 
     /// A catch clause of a `try`, holding `body`.
-    pub fn catch(mut self, line: u32, body: impl IntoIterator<Item = Node>) -> Self {
+    pub fn catch(self, line: u32, body: impl IntoIterator<Item = Node>) -> Self {
+        self.catch_written(line, "catch", body)
+    }
+
+    /// A catch clause spelled `keyword` (`except`), holding `body`.
+    pub fn catch_written(
+        mut self,
+        at: impl Into<At>,
+        keyword: &str,
+        body: impl IntoIterator<Item = Node>,
+    ) -> Self {
         match &mut self.kind {
             Kind::Try { catches, .. } => catches.push(Catch {
-                keyword: mark(line, "catch"),
+                keyword: mark(at, keyword),
                 body: body.into_iter().collect(),
             }),
             other => panic!("{other:?} has no catch clauses"),
