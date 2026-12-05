@@ -38,6 +38,19 @@ pub fn function(name: &str, line: u32) -> Node {
     }
 }
 
+/// A function with no name.
+pub fn lambda(line: u32) -> Node {
+    Node {
+        kind: Kind::Function {
+            mark: mark(line, "lambda"),
+            naming: Naming { declared: None },
+            header: vec![],
+            body: vec![],
+        },
+        rest: vec![],
+    }
+}
+
 pub fn if_(line: u32) -> Node {
     Node {
         kind: Kind::Conditional {
@@ -49,6 +62,12 @@ pub fn if_(line: u32) -> Node {
 }
 
 impl Node {
+    /// Plain code at the element's own level: a structure's or a function's header (C15).
+    pub fn header(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        self.rest.extend(nodes);
+        self
+    }
+
     /// A conditional's then-branch.
     pub fn then(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
         match &mut self.kind {
@@ -156,5 +175,6 @@ fn chain(levels: &[Level]) -> String {
 fn level_name(kind: LevelKind) -> &'static str {
     match kind {
         LevelKind::IfBranch => "if branch",
+        LevelKind::FunctionBody => "function body",
     }
 }

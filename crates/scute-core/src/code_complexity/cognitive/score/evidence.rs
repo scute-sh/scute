@@ -61,6 +61,7 @@ pub struct Level {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LevelKind {
     IfBranch,
+    FunctionBody,
 }
 
 /// R14: each scored function with its entries, summed.
