@@ -1,0 +1,89 @@
+use super::walk::Walked;
+use crate::code_complexity::cognitive::kind::{Kind, Label};
+use crate::code_complexity::cognitive::outline::{FunctionId, Outline};
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionScore {
+    pub name: String,
+    pub line: u32,
+    pub score: u32,
+    pub evidence: Vec<Evidence>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Evidence {
+    pub rule: Rule,
+    pub line: u32,
+    pub amount: u32,
+    pub label: Label,
+    pub detail: Detail,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rule {
+    R6,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Detail {
+    None,
+    /// R6 nesting: one level per unit of the amount, outermost first.
+    Nesting(Vec<Level>),
+}
+
+/// C29.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IncrementKind {
+    Structural,
+    Nesting,
+}
+
+impl Evidence {
+    /// C29, derived from the rule and the detail.
+    pub fn kind(&self) -> IncrementKind {
+        match self.detail {
+            Detail::Nesting(_) => IncrementKind::Nesting,
+            Detail::None => IncrementKind::Structural,
+        }
+    }
+}
+
+/// C17: identified by its concept and line. `label` is the language's word for the structure
+/// that opened it ('for', 'lambda'), for display only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Level {
+    pub kind: LevelKind,
+    pub line: u32,
+    pub label: Label,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LevelKind {
+    IfBranch,
+}
+
+/// R14: each scored function with its entries, summed.
+pub fn assemble(outline: &Outline, walked: Walked) -> Vec<FunctionScore> {
+    let mut owned: HashMap<FunctionId, Vec<Evidence>> = HashMap::new();
+    for entry in walked.entries {
+        owned.entry(entry.owner).or_default().push(entry.evidence);
+    }
+    walked
+        .scored
+        .into_iter()
+        .map(|f| {
+            let Kind::Function { naming, .. } = &outline.element(f).kind else {
+                unreachable!("only functions are scored")
+            };
+            let name = naming.declared.as_ref().expect("a declared name");
+            let evidence = owned.remove(&f).unwrap_or_default();
+            FunctionScore {
+                name: name.label.to_string(),
+                line: name.at.line,
+                score: evidence.iter().map(|e| e.amount).sum(),
+                evidence,
+            }
+        })
+        .collect()
+}

@@ -1,0 +1,160 @@
+//! Hand-built outlines. A `Node` is an element with its children inline, written in the
+//! same vocabulary as the outline; `file` flattens a tree of them into an `Outline`.
+
+use crate::code_complexity::cognitive::kind::{Kind, Naming};
+use crate::code_complexity::cognitive::outline::{Element, ElementId, Mark, Outline, Position};
+use crate::code_complexity::cognitive::score::{
+    Detail, Evidence, FunctionScore, Level, LevelKind, score,
+};
+
+#[derive(Debug, Clone)]
+pub struct Node {
+    kind: Kind<Node, Mark>,
+    rest: Vec<Node>,
+}
+
+/// A mark at the start of `line`.
+pub fn mark(line: u32, label: &str) -> Mark {
+    Mark {
+        at: Position {
+            byte: line as usize * 1_000,
+            line,
+        },
+        label: label.to_owned().into(),
+    }
+}
+
+pub fn function(name: &str, line: u32) -> Node {
+    Node {
+        kind: Kind::Function {
+            mark: mark(line, "function"),
+            naming: Naming {
+                declared: Some(mark(line, name)),
+            },
+            header: vec![],
+            body: vec![],
+        },
+        rest: vec![],
+    }
+}
+
+pub fn if_(line: u32) -> Node {
+    Node {
+        kind: Kind::Conditional {
+            keyword: mark(line, "if"),
+            then_branch: vec![],
+        },
+        rest: vec![],
+    }
+}
+
+impl Node {
+    /// A conditional's then-branch.
+    pub fn then(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        match &mut self.kind {
+            Kind::Conditional { then_branch, .. } => then_branch.extend(nodes),
+            other => panic!("{other:?} has no then-branch"),
+        }
+        self
+    }
+
+    /// A function's or a loop's body.
+    pub fn body(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        match &mut self.kind {
+            Kind::Function { body, .. } => body.extend(nodes),
+            other => panic!("{other:?} has no body"),
+        }
+        self
+    }
+}
+
+pub fn file(items: impl IntoIterator<Item = Node>) -> Outline {
+    let root = Node {
+        kind: Kind::Neutral { parts: vec![] },
+        rest: items.into_iter().collect(),
+    };
+    let mut outline = Outline {
+        elements: vec![],
+        root: ElementId::new(0),
+    };
+    outline.root = add(&mut outline, root);
+    outline
+}
+
+fn add(outline: &mut Outline, node: Node) -> ElementId {
+    let kind = match node.kind {
+        Kind::Function {
+            mark,
+            naming,
+            header,
+            body,
+        } => Kind::Function {
+            mark,
+            naming,
+            header: add_all(outline, header),
+            body: add_all(outline, body),
+        },
+        Kind::Conditional {
+            keyword,
+            then_branch,
+        } => Kind::Conditional {
+            keyword,
+            then_branch: add_all(outline, then_branch),
+        },
+        Kind::Neutral { parts } => Kind::Neutral {
+            parts: add_all(outline, parts),
+        },
+    };
+    let rest = add_all(outline, node.rest);
+    outline.elements.push(Element { kind, rest });
+    ElementId::new(outline.elements.len() - 1)
+}
+
+fn add_all(outline: &mut Outline, nodes: Vec<Node>) -> Vec<ElementId> {
+    nodes.into_iter().map(|node| add(outline, node)).collect()
+}
+
+/// Each scored function as `name @line: score`.
+pub fn summary(scores: &[FunctionScore]) -> Vec<String> {
+    scores
+        .iter()
+        .map(|s| format!("{} @{}: {}", s.name, s.line, s.score))
+        .collect()
+}
+
+/// The evidence of the outline's only scored function, one line per entry, written like the
+/// model's tables: `line rule kind +amount label`.
+pub fn evidence(outline: &Outline) -> Vec<String> {
+    let scores = score(outline);
+    let [only] = scores.as_slice() else {
+        panic!("expected one scored function, got {:?}", summary(&scores));
+    };
+    only.evidence.iter().map(render).collect()
+}
+
+fn render(entry: &Evidence) -> String {
+    let kind = format!("{:?}", entry.kind()).to_lowercase();
+    let line = format!(
+        "{} {:?} {kind} +{} {}",
+        entry.line, entry.rule, entry.amount, entry.label
+    );
+    match &entry.detail {
+        Detail::None => line,
+        Detail::Nesting(levels) => format!("{line} ({})", chain(levels)),
+    }
+}
+
+/// Levels named like the model's tables: `loop body @416 › if branch @418`.
+fn chain(levels: &[Level]) -> String {
+    let names: Vec<String> = levels
+        .iter()
+        .map(|level| format!("{} @{}", level_name(level.kind), level.line))
+        .collect();
+    names.join(" › ")
+}
+
+fn level_name(kind: LevelKind) -> &'static str {
+    match kind {
+        LevelKind::IfBranch => "if branch",
+    }
+}
