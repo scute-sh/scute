@@ -1,5 +1,5 @@
 mod evidence;
-mod facts;
+mod names;
 mod recursion;
 mod walk;
 
@@ -13,11 +13,11 @@ use super::outline::Outline;
 /// the root, recursion over the calls the walk collected, then assembly. Each scored function
 /// comes with its evidence, in source order.
 pub fn score(outline: &Outline) -> Vec<FunctionScore> {
-    let facts = facts::Facts::gather(outline);
-    let mut walked = walk::walk(outline, &facts);
-    let recursion = recursion::entries(&walked, &facts);
+    let names = names::FunctionNames::of(outline);
+    let mut walked = walk::walk(outline, &names);
+    let recursion = recursion::entries(&walked, &names);
     walked.entries.extend(recursion);
-    evidence::assemble(&facts, walked)
+    evidence::assemble(&names, walked)
 }
 
 #[cfg(test)]

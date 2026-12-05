@@ -3,13 +3,13 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::evidence::{Detail, Evidence, FunctionRef, Rule};
-use super::facts::Facts;
+use super::names::FunctionNames;
 use super::walk::{CallMade, Entry, Walked};
 use crate::code_complexity::cognitive::outline::FunctionId;
 
 /// One fundamental entry for each function on a cycle, at its first call that leads back to
 /// it, owned by its scored function.
-pub fn entries(walked: &Walked, facts: &Facts) -> Vec<Entry> {
+pub fn entries(walked: &Walked, names: &FunctionNames) -> Vec<Entry> {
     let mut calls: Vec<&CallMade> = walked.calls.iter().collect();
     calls.sort_by_key(|call| call.mark.at.byte);
     let graph = Graph::new(&calls);
@@ -32,17 +32,17 @@ pub fn entries(walked: &Walked, facts: &Facts) -> Vec<Entry> {
                     line: call.mark.at.line,
                     amount: 1,
                     label: call.mark.label.clone(),
-                    detail: Detail::Recursion(cycle.map(|g| reference(g, facts)).collect()),
+                    detail: Detail::Recursion(cycle.map(|g| reference(g, names)).collect()),
                 },
             })
         })
         .collect()
 }
 
-fn reference(f: FunctionId, facts: &Facts) -> FunctionRef {
+fn reference(f: FunctionId, names: &FunctionNames) -> FunctionRef {
     FunctionRef {
-        name: facts.name(f).to_owned(),
-        line: facts.location(f).at.line,
+        name: names.own(f).to_owned(),
+        line: names.location(f).at.line,
     }
 }
 

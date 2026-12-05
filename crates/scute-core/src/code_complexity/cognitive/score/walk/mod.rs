@@ -2,11 +2,12 @@
 //! outermost one owns every entry (R1), and the levels around it (R4, R5).
 
 mod chain;
+use chain::Clause;
 mod logical;
 
 use std::collections::HashMap;
 
-use super::facts::Facts;
+use super::names::FunctionNames;
 use crate::code_complexity::cognitive::kind::{Catch, ElseClause, Kind, Target};
 use crate::code_complexity::cognitive::outline::{ElementId, FunctionId, Mark, Outline, Position};
 use crate::code_complexity::cognitive::score::evidence::{
@@ -37,10 +38,10 @@ pub struct CallMade {
     pub target: FunctionId,
 }
 
-pub fn walk(outline: &Outline, facts: &Facts) -> Walked {
+pub fn walk(outline: &Outline, names: &FunctionNames) -> Walked {
     let mut walk = Walk {
         outline,
-        facts,
+        names,
         levels: vec![],
         callers: vec![],
         walked: Walked {
@@ -56,7 +57,7 @@ pub fn walk(outline: &Outline, facts: &Facts) -> Walked {
 
 struct Walk<'o> {
     outline: &'o Outline,
-    facts: &'o Facts,
+    names: &'o FunctionNames,
     levels: Vec<Level>,
     /// The functions enclosing the current element, outermost first (C2).
     callers: Vec<FunctionId>,
@@ -65,10 +66,20 @@ struct Walk<'o> {
 
 impl Walk<'_> {
     fn element(&mut self, id: ElementId) {
-        let element = self.outline.element(id);
+        let outline = self.outline;
+        let element = outline.element(id);
         match &element.kind {
             Kind::Function { .. } => self.function(id),
-            Kind::Conditional { .. } => self.chain(id),
+            Kind::Conditional {
+                keyword,
+                then_branch,
+                else_part,
+            } => self.chain(Clause {
+                keyword,
+                condition: &element.rest,
+                then_branch,
+                else_part: else_part.as_ref(),
+            }),
             Kind::Ternary {
                 operator,
                 then_branch,
@@ -96,7 +107,7 @@ impl Walk<'_> {
                 catches,
                 else_clause,
             } => self.try_(&element.rest, catches, else_clause.as_ref()),
-            Kind::Logical { .. } => self.logical(id),
+            Kind::Logical { operators } => self.logical(operators, &element.rest),
             Kind::Jump { keyword, target } => {
                 self.jump(keyword, target);
                 self.region(&element.rest);
@@ -137,7 +148,7 @@ impl Walk<'_> {
         } else {
             let opened = Level {
                 kind: LevelKind::FunctionBody,
-                line: self.facts.location(f).at.line,
+                line: self.names.location(f).at.line,
                 label: mark.label.clone(),
             };
             self.governed(opened, body);

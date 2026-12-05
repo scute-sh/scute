@@ -1,7 +1,7 @@
 //! What the scorer reports: each scored function with one evidence entry per increment.
 //! Amounts and levels come from the model, every word from the outline's labels.
 
-use super::facts::Facts;
+use super::names::FunctionNames;
 use super::walk::Walked;
 use std::collections::HashMap;
 
@@ -113,7 +113,7 @@ pub enum LevelKind {
 
 /// R14: each scored function with its entries in source order, summed. Entries at the same
 /// position keep the walk's order, so a structural entry comes before its nesting entry.
-pub fn assemble(facts: &Facts, walked: Walked) -> Vec<FunctionScore> {
+pub fn assemble(names: &FunctionNames, walked: Walked) -> Vec<FunctionScore> {
     let mut entries = walked.entries;
     entries.sort_by_key(|entry| entry.at.byte);
     let mut owned: HashMap<FunctionId, Vec<Evidence>> = HashMap::new();
@@ -122,14 +122,14 @@ pub fn assemble(facts: &Facts, walked: Walked) -> Vec<FunctionScore> {
         owned.entry(entry.owner).or_default().push(entry.evidence);
     }
     let mut scored = walked.scored;
-    scored.sort_by_key(|&f| facts.location(f).at.byte);
+    scored.sort_by_key(|&f| names.location(f).at.byte);
     scored
         .into_iter()
         .map(|f| {
             let evidence = owned.remove(&f).unwrap_or_default();
             FunctionScore {
-                name: facts.reported_name(f).to_owned(),
-                line: facts.location(f).at.line,
+                name: names.reported(f).to_owned(),
+                line: names.location(f).at.line,
                 score: evidence.iter().map(|e| e.amount).sum(),
                 evidence,
             }
