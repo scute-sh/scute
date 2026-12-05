@@ -1,14 +1,23 @@
+//! What the scorer reports: each scored function with one evidence entry per increment.
+//! Amounts and levels come from the model, every word from the outline's labels.
+
 use super::facts::Facts;
 use super::walk::Walked;
+use std::collections::HashMap;
+
 use crate::code_complexity::cognitive::kind::{Connective, Label, Target};
 use crate::code_complexity::cognitive::outline::FunctionId;
-use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionScore {
+    /// C33, D21: the named groupings around it, outermost first, then its own name, joined by
+    /// ` > `: `describe 'app' > it 'renders'`, `Cart > total`.
     pub name: String,
+    /// C31: where its name is written.
     pub line: u32,
+    /// R14: the sum of its evidence's amounts.
     pub score: u32,
+    /// In source order, a structural entry before its nesting entry.
     pub evidence: Vec<Evidence>,
 }
 
@@ -17,6 +26,7 @@ pub struct Evidence {
     pub rule: Rule,
     pub line: u32,
     pub amount: u32,
+    /// The words of what it's charged for: 'if', 'else if', '&&', 'continue OUT', 'isOdd(…)'.
     pub label: Label,
     pub detail: Detail,
 }

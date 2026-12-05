@@ -2,6 +2,7 @@
 //! and grouping, and the name and line it's reported at.
 
 use super::builder::*;
+use super::expect::*;
 
 #[test]
 fn reports_function_bound_to_a_name_by_that_name_where_it_is_written() {

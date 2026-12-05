@@ -1,3 +1,7 @@
+//! The outline's vocabulary. Each variant is a concept of the model, generic over its parts
+//! and its locations, so the scorer reads it as `Kind<ElementId, Mark>`. Every fact belongs to
+//! one element: nothing describes a file or a language as a whole.
+
 use std::borrow::Cow;
 
 /// The language's own words for a construct: 'elif', 'match', 'for...of', 'closure', '&&'.
@@ -8,7 +12,10 @@ pub type Label = Cow<'static, str>;
 /// Unclaimed children of the node become its element's plain code: its header (C15).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind<P, M> {
-    /// C1, a unit of code that runs when it's invoked.
+    /// C1, a unit of code that runs when it's invoked. `mark` is its first token, labelled with
+    /// the language's word for it ('lambda', 'arrow', 'fn'); it locates a function with no
+    /// name (C31). `header` claims header parts written outside the function's own node, as its
+    /// siblings; usually empty. R2 decides whether `body` is governed.
     Function {
         mark: M,
         naming: Naming<M>,
@@ -53,7 +60,9 @@ pub enum Kind<P, M> {
     /// this file it may make run: references, not parts. Empty when the language finds none,
     /// several when it can't tell them apart. A call links only with exactly one (D10).
     Call { mark: M, candidates: Vec<P> },
-    /// Everything that earns nothing and opens no level.
+    /// Everything that earns nothing and opens no level: neutral constructs (C16), negation
+    /// (C21), null-safe operators (C25), logical assignments (C24), jumps without a target (C26).
+    /// `parts` claims children explicitly, only when their order of claiming matters.
     Neutral { parts: Vec<P> },
 }
 

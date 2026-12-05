@@ -1,3 +1,6 @@
+//! One walk from the root. It carries the functions enclosing the current element, whose
+//! outermost one owns every entry (R1), and the levels around it (R4, R5).
+
 mod chain;
 mod logical;
 

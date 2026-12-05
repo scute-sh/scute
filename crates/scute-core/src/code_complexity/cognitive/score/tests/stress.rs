@@ -2,6 +2,7 @@
 //! test expects the model's table and predictions for its snippet.
 
 use super::builder::*;
+use super::expect::*;
 use crate::code_complexity::cognitive::kind::{Connective, Operator};
 use crate::code_complexity::cognitive::outline::{Mark, Outline};
 use test_case::test_case;

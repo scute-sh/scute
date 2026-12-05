@@ -1,4 +1,5 @@
 use super::builder::*;
+use super::expect::*;
 use crate::code_complexity::cognitive::kind::Connective;
 use crate::code_complexity::cognitive::score::score;
 
@@ -51,6 +52,22 @@ mod r2_functions_and_levels {
             [
                 "379 R6 structural +1 if",
                 "379 R6 nesting +1 if (function body @378)",
+            ],
+        );
+    }
+
+    #[test]
+    fn places_header_parts_a_nested_function_claims_at_the_level_around_it() {
+        // @decorated written before the function, as its sibling
+        let outline =
+            file([function("f", 1).body([lambda(3).claimed_header([if_(2)]).body([if_(3)])])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R6 structural +1 if",
+                "3 R6 structural +1 if",
+                "3 R6 nesting +1 if (function body @3)",
             ],
         );
     }
@@ -304,6 +321,21 @@ mod r7_hybrid_increments {
                 "4 R7 hybrid +1 else",
                 "5 R6 structural +1 if",
                 "5 R6 nesting +2 if (if branch @2 › else branch @4)",
+            ],
+        );
+    }
+
+    #[test]
+    fn locates_else_clause_without_keyword_of_its_own_at_its_conditional() {
+        let outline = file([function("f", 1).body([if_(2).elif(block([if_(3)]))])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R6 structural +1 if",
+                "2 R7 hybrid +1 if",
+                "3 R6 structural +1 if",
+                "3 R6 nesting +1 if (else branch @2)",
             ],
         );
     }

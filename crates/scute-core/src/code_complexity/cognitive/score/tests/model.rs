@@ -3,6 +3,7 @@
 //! marked as each example states.
 
 use super::builder::*;
+use super::expect::*;
 
 #[test]
 fn scores_sum_of_primes_at_7() {
