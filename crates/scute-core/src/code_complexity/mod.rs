@@ -26,8 +26,7 @@
 //! [`Evidence`](crate::Evidence) entries explaining what drives the score.
 
 mod check;
-// Only tests use the outline scorer until PR 4 routes Rust files through it.
-#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+#[cfg_attr(not(test), expect(dead_code, unused_imports))]
 mod cognitive;
 mod grammar;
 mod java;

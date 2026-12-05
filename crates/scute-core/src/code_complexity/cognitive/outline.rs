@@ -1,13 +1,13 @@
-//! The outline: a file's code as elements of the model's concepts, the scorer's only input. Its
-//! `Debug` output reads in the model's terms, so a surprising score can be explained by dumping
-//! the outline. Regions aren't sorted: every rule that says "source order" compares positions.
+//! The outline: a file's code as elements, the scorer's only input. Its `Debug` output reads as
+//! what each element is, so a surprising score can be explained by printing the outline.
 
 use super::kind::{Kind, Label};
 
+/// An element, by its index in `Outline::elements`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ElementId(u32);
 
-/// A function is an element. A `FunctionId` is the id of a `Function` element.
+/// The id of a `Function` element.
 pub type FunctionId = ElementId;
 
 impl ElementId {
@@ -21,37 +21,46 @@ impl ElementId {
     }
 }
 
-/// Where something is written. The byte offset orders the source, the line is what's reported.
+/// Where something is written. The byte offset orders the source, and the line is what gets
+/// reported, copied as it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Position {
     pub byte: usize,
     pub line: u32,
 }
 
-/// A location (C31) and its label.
+/// A location, with the language's words for what's written there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mark {
     pub at: Position,
     pub label: Label,
 }
 
+/// One element of the outline: what it is, the children it claims, and the rest of its
+/// children.
 #[derive(Debug)]
 pub struct Element {
     pub kind: Kind<ElementId, Mark>,
     /// Children its kind doesn't claim: plain code at the element's own level. For a structure
-    /// that's its header (C15), for a function its header (C1), for a grouping everything it
-    /// holds, for a logical operator or parentheses its operands.
+    /// that's its header, for a function its parameters, for a grouping everything it holds,
+    /// for a logical operator or parentheses its operands.
     pub rest: Vec<ElementId>,
 }
 
+/// A file's code as a tree of elements. The scorer relies on it being a tree: every element is
+/// reachable from `root` exactly once, through the parts its parent claims or its parent's
+/// `rest`, and every id is an index of `elements`. Children may sit in any order, since source
+/// order is read from positions.
 #[derive(Debug)]
 pub struct Outline {
     pub elements: Vec<Element>,
-    /// The file's root element: code outside every function, and the functions and groupings in it.
+    /// The file's root element: code outside every function, and the functions and groupings
+    /// in it.
     pub root: ElementId,
 }
 
 impl Outline {
+    /// The element `id` names.
     pub fn element(&self, id: ElementId) -> &Element {
         &self.elements[id.index()]
     }

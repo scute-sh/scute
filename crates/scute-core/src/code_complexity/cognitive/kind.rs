@@ -1,68 +1,77 @@
-//! The outline's vocabulary. Each variant is a concept of the model, generic over its parts
-//! and its locations, so the scorer reads it as `Kind<ElementId, Mark>`. Every fact belongs to
-//! one element: nothing describes a file or a language as a whole.
+//! The outline's vocabulary: what each element of a file's code is, and which of its children
+//! it claims for which role. Generic over its parts and its locations, so the scorer reads it
+//! as `Kind<ElementId, Mark>`. Every fact belongs to one element: nothing describes a file or a
+//! language as a whole.
 
 use std::borrow::Cow;
 
 /// The language's own words for a construct: 'elif', 'match', 'for...of', 'closure', '&&'.
-/// Product output only. The scorer never branches on a label.
+/// For display only: the scorer never branches on a label.
 pub type Label = Cow<'static, str>;
 
-/// One model concept and what it claims. `P` is a part, `M` a location with its label (C31).
-/// Unclaimed children of the node become its element's plain code: its header (C15).
+/// What an element is, and the children it claims for each of its roles. `P` is a part, `M` a
+/// location with its label. Every child an element doesn't claim is its plain code, at the
+/// element's own level: a structure's header (its condition, control or subject), a function's
+/// parameters.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind<P, M> {
-    /// C1, a unit of code that runs when it's invoked. `mark` is its first token, labelled with
-    /// the language's word for it ('lambda', 'arrow', 'fn'); it locates a function with no
-    /// name (C31). `header` claims header parts written outside the function's own node, as its
-    /// siblings; usually empty. R2 decides whether `body` is governed.
+    /// Code that runs when it's invoked, not where it's written: a function, a method, a
+    /// lambda, a closure, an initializer or deferred block. `mark` is its first token, labelled
+    /// with the language's word for it ('lambda', 'arrow', 'fn'), which locates a function with
+    /// no name. `header` claims header parts written outside the function's own node, such as
+    /// decorators written before it; usually empty.
     Function {
         mark: M,
         naming: Naming<M>,
         header: Vec<P>,
         body: Vec<P>,
     },
-    /// C7, D9. Holds declarations under a name and isn't a unit. Claims nothing: everything it
-    /// holds is its plain code, at its own level.
+    /// Declarations held together under a name, doing nothing of their own when the program
+    /// runs them: a class, a module, a namespace, or a function that only stands in for one.
+    /// Claims nothing: everything it holds is its plain code, at its own level.
     Grouping { naming: Naming<M> },
-    /// C8. The else part is read by R3.
+    /// Runs a branch only when its condition holds, with an optional else part.
     Conditional {
         keyword: M,
         then_branch: Vec<P>,
         else_part: Option<ElsePart<P, M>>,
     },
-    /// C11, located at its operator.
+    /// A conditional expression yielding one of two values, located at its operator.
     Ternary {
         operator: M,
         then_branch: Vec<P>,
         else_branch: Vec<P>,
     },
-    /// C12. A construct without a subject is a chain of conditionals, not a switch (A13).
+    /// Compares one subject to a set of cases. A construct without a subject, where each arm
+    /// has its own condition, is a chain of conditionals instead.
     Switch { keyword: M, cases: Vec<P> },
-    /// C13, D16.
+    /// A loop, with the else some languages give it.
     Loop {
         keyword: M,
         body: Vec<P>,
         else_clause: Option<ElseClause<P, M>>,
     },
-    /// C16, C14. The protected block, resources and `finally` stay unclaimed: plain.
+    /// A `try` with its catch clauses. The protected block, resources and `finally` stay
+    /// unclaimed: plain code.
     Try {
         catches: Vec<Catch<P, M>>,
         else_clause: Option<ElseClause<P, M>>,
     },
-    /// C19. One or more operators; its operands stay unclaimed. The scorer sorts operators (C23).
+    /// One or more binary logical operators; their operands stay unclaimed. The operators come
+    /// in any order: the scorer reads them by position.
     Logical { operators: Vec<Operator<M>> },
-    /// C20. Its inner expression stays unclaimed.
+    /// Parentheses that only group. Their inner expression stays unclaimed.
     Parentheses,
-    /// C26, a jump that designates a label or a number. A jump that designates neither is `Neutral`.
+    /// A jump that names a label or a number of levels. A jump that names neither, such as a
+    /// `return` or a plain `break`, is `Neutral`.
     Jump { keyword: M, target: Target },
-    /// C27, D18. At this point, this code makes a function run. `candidates` are the functions of
-    /// this file it may make run: references, not parts. Empty when the language finds none,
-    /// several when it can't tell them apart. A call links only with exactly one (D10).
+    /// A point where code makes a function run. `candidates` are the functions of the file it
+    /// may make run: references to functions, not parts it holds. Empty when the language finds
+    /// none, several when it can't tell them apart.
     Call { mark: M, candidates: Vec<P> },
-    /// Everything that earns nothing and opens no level: neutral constructs (C16), negation
-    /// (C21), null-safe operators (C25), logical assignments (C24), jumps without a target (C26).
-    /// `parts` claims children explicitly, only when their order of claiming matters.
+    /// Everything that earns nothing and opens no level: blocks, plain statements, negation,
+    /// null-safe operators, logical assignments, jumps without a target. `parts` claims
+    /// children explicitly, only when the order they're claimed in matters.
     Neutral { parts: Vec<P> },
 }
 
@@ -221,9 +230,9 @@ impl<P: Copy, M> Kind<P, M> {
     }
 }
 
-/// C33: what's written that names a function or a grouping. Each fact is as written, looking
-/// through parentheses, at the token where it's written. A language reports the facts its code
-/// has; every one is optional. The scorer applies D21 and C31 to them.
+/// What's written that names a function or a grouping, each at the token where it's written,
+/// looking through parentheses. A language reports the facts its code has; each is optional.
+/// The scorer picks the name and the location from them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Naming<M> {
     /// Its declared name: `function walk`, a method's name, `class Cart`.
@@ -258,39 +267,44 @@ pub struct PassedTo<M> {
     pub result_bound: Option<M>,
 }
 
-/// A conditional's else part, as written (C9, C10). Whether it becomes an else-if clause
-/// or an else clause is R3's decision.
+/// A conditional's else part, as written. The scorer decides whether it continues the chain
+/// as an else-if or closes it as an else clause.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ElsePart<P, M> {
     /// The else part's own keyword. `None` when it has none, as when one keyword spells
     /// the else and the if together (e.g. `elif`).
     pub keyword: Option<M>,
+    /// Whether delimiters the source writes enclose what it holds: braces, `begin … end`, an
+    /// indented suite the language requires. A lone conditional in a block stays nested.
     pub is_block: bool,
-    /// One element per item the else part holds, so R3's "exactly one element" is countable.
+    /// One element per item the else part holds, so a lone conditional can be told apart.
     pub content: Vec<P>,
 }
 
-/// The else of a loop or a `try` (D14). Always an else clause, never read by R3.
+/// The else of a loop or a `try`. Always an else clause, never an else-if.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ElseClause<P, M> {
     pub keyword: M,
     pub branch: Vec<P>,
 }
 
-/// C14. The caught types, binding and filter stay unclaimed: the catch's header, at the try's level.
+/// One catch clause of a `try`. Its caught types, binding and filter stay unclaimed: they're
+/// the `try`'s plain code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Catch<P, M> {
     pub keyword: M,
     pub body: Vec<P>,
 }
 
+/// A binary logical operator, located and labelled by its token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Operator<M> {
     pub mark: M,
     pub connective: Connective,
 }
 
-/// C19, D15.
+/// What a logical operator means, whatever its spelling: `&&`, `and` and a boolean `&` are all
+/// conjunctions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Connective {
     Conjunction,
@@ -298,8 +312,8 @@ pub enum Connective {
     ExclusiveOr,
 }
 
-/// C26: a label, or a number k. The scorer decides which count (R11), so `Levels(1)` is a
-/// valid answer.
+/// Where a jump goes: a label, or a number of levels. The scorer decides which cost, so
+/// `Levels(1)` is a valid answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Label(String),

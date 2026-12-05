@@ -1,11 +1,11 @@
-//! R12: recursion cycles in the file's call graph.
+//! Recursion: the cycles of the file's call graph, and the functions on them.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use super::evidence::{FunctionRef, Increment};
-use super::names::FunctionNames;
-use super::walk::{CallMade, Entry};
 use crate::code_complexity::cognitive::outline::FunctionId;
+use crate::code_complexity::cognitive::score::evidence::{FunctionRef, Increment};
+use crate::code_complexity::cognitive::score::names::FunctionNames;
+use crate::code_complexity::cognitive::score::walk::{CallMade, Entry};
 
 /// One entry for each function on a cycle, at its first call that leads back to it, owned by
 /// its scored function.
@@ -30,7 +30,9 @@ pub fn entries(
             let cycle = std::iter::once(f).chain(path);
             let cycle = cycle.map(|g| reference(g, names)).collect();
             Some(Entry::at(
-                owners[&f],
+                *owners
+                    .get(&f)
+                    .expect("a function that makes a call is one the walk entered"),
                 &back.mark,
                 Increment::Recursion(cycle),
             ))
@@ -82,8 +84,9 @@ fn reference(f: FunctionId, names: &FunctionNames) -> FunctionRef {
     }
 }
 
-/// C27: an edge F → G for each call made by F that resolves to G. Successors keep the source
-/// order of their first call, so searches break ties by source order.
+/// The file's call graph: an edge from one function to another for each call it makes that
+/// links to the other. Successors keep the source order of their first call, so searches break
+/// ties by source order.
 #[derive(Default)]
 struct Graph {
     nodes: Vec<FunctionId>,

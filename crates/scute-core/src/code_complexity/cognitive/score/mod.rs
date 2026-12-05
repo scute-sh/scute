@@ -1,3 +1,5 @@
+//! Scores an outline: names, the walk, recursion, then each function's evidence.
+
 mod evidence;
 mod names;
 mod recursion;
