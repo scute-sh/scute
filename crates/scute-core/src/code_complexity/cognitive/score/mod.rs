@@ -25,7 +25,7 @@ use walk::Scored;
 /// outline impossible to score.
 pub fn score(outline: &Outline) -> Result<Vec<FunctionScore>, MalformedOutline> {
     let walked = walk::walk(outline)?;
-    let cycles = recursion::entries(&walked.calls, &walked.functions);
+    let cycles = recursion::entries(&walked.calls, &walked.functions)?;
     Ok(assemble(
         walked.scored,
         walked.entries.into_iter().chain(cycles),

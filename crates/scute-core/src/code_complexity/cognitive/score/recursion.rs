@@ -5,27 +5,49 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use crate::code_complexity::cognitive::outline::FunctionId;
 use crate::code_complexity::cognitive::score::entry::Entry;
 use crate::code_complexity::cognitive::score::evidence::Increment;
+use crate::code_complexity::cognitive::score::malformed::MalformedOutline;
 use crate::code_complexity::cognitive::score::names::Name;
 use crate::code_complexity::cognitive::score::walk::CallMade;
 
 /// One entry for each function on a cycle, at its first call, in source order, that leads back
 /// to it, naming a shortest cycle through that call. A call is made by every function enclosing
 /// it, and it leads back to one of them when its target shares that function's component.
-pub fn entries(calls: &[CallMade], functions: &HashMap<FunctionId, Name>) -> Vec<Entry> {
-    let mut in_order: Vec<&CallMade> = calls.iter().collect();
-    in_order.sort_by_key(|call| call.mark.at.byte);
+///
+/// `functions` names every function the walk reached. A cycle through a function it doesn't
+/// name went through an element the walk never reached, and is reported as one.
+pub fn entries(
+    calls: &[CallMade],
+    functions: &HashMap<FunctionId, Name>,
+) -> Result<Vec<Entry>, MalformedOutline> {
+    let in_order = InSourceOrder::of(calls);
     let cycles = Cycles::of(&in_order);
     let mut charged = HashSet::new();
     let mut entries = vec![];
-    let made = in_order
-        .iter()
-        .flat_map(|&call| call.by.iter().map(move |&f| (call, f)));
-    for (call, f) in made {
-        if cycles.leads_back(call, f) && charged.insert(f) {
-            entries.extend(cycles.entry(call, f, functions));
+    for (call, f) in in_order.made() {
+        if cycles.leads_back(call, f) && !charged.contains(&f) {
+            entries.push(cycles.entry(call, f, functions)?);
+            charged.insert(f);
         }
     }
-    entries
+    Ok(entries)
+}
+
+/// The calls in source order, the order every tie between them is broken by.
+struct InSourceOrder<'c>(Vec<&'c CallMade>);
+
+impl<'c> InSourceOrder<'c> {
+    fn of(calls: &'c [CallMade]) -> Self {
+        let mut in_order: Vec<&CallMade> = calls.iter().collect();
+        in_order.sort_by_key(|call| call.mark.at.byte);
+        Self(in_order)
+    }
+
+    /// Each call with each function that makes it, in source order.
+    fn made(&self) -> impl Iterator<Item = (&'c CallMade, FunctionId)> {
+        self.0
+            .iter()
+            .flat_map(|&call| call.by.iter().map(move |&f| (call, f)))
+    }
 }
 
 /// The call graph with its strongly connected components.
@@ -35,7 +57,7 @@ struct Cycles {
 }
 
 impl Cycles {
-    fn of(calls: &[&CallMade]) -> Self {
+    fn of(calls: &InSourceOrder) -> Self {
         let graph = Graph::new(calls);
         let components = graph.components();
         Self { graph, components }
@@ -57,15 +79,20 @@ impl Cycles {
         call: &CallMade,
         f: FunctionId,
         functions: &HashMap<FunctionId, Name>,
-    ) -> Option<Entry> {
+    ) -> Result<Entry, MalformedOutline> {
         let path = self
             .graph
             .shortest_path(call.target, f, |g| self.same_component(g, f));
         let cycle = std::iter::once(f)
             .chain(path)
-            .map(|g| functions.get(&g).map(Name::reference))
-            .collect::<Option<Vec<_>>>()?;
-        Some(Entry::at(
+            .map(|g| {
+                functions
+                    .get(&g)
+                    .map(Name::reference)
+                    .ok_or(MalformedOutline::Unreached { id: g })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Entry::at(
             call.owner,
             &call.mark,
             Increment::Recursion(cycle),
@@ -84,13 +111,10 @@ struct Graph {
 }
 
 impl Graph {
-    /// The graph of `calls`, in source order.
-    fn new(calls: &[&CallMade]) -> Self {
+    fn new(calls: &InSourceOrder) -> Self {
         let mut graph = Self::default();
-        for call in calls {
-            for &f in call.by.iter() {
-                graph.link(f, call.target);
-            }
+        for (call, f) in calls.made() {
+            graph.link(f, call.target);
         }
         graph
     }
