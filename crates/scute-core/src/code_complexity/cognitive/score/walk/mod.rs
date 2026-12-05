@@ -15,15 +15,17 @@ use crate::code_complexity::cognitive::outline::{
     Element, ElementId, FunctionId, Mark, Outline, Position,
 };
 use crate::code_complexity::cognitive::score::entry::Entry;
-use crate::code_complexity::cognitive::score::evidence::{Increment, Level, Levels, Region};
+use crate::code_complexity::cognitive::score::evidence::{
+    Increment, Level, Levels, Region, ReportedName,
+};
 use crate::code_complexity::cognitive::score::malformed::MalformedOutline;
-use crate::code_complexity::cognitive::score::names::{self, Name};
+use crate::code_complexity::cognitive::score::names::Name;
 use crate::code_complexity::cognitive::score::stack::Stack;
 
 /// A function no function encloses, with the name it's reported under.
 pub struct Scored {
     pub id: FunctionId,
-    pub name: String,
+    pub name: ReportedName,
     /// Where its name is written.
     pub location: Position,
     /// Where the function itself starts.
@@ -56,7 +58,7 @@ pub fn walk(outline: &Outline) -> Result<Walked, MalformedOutline> {
         levels: Levels::default(),
         enclosing: Stack::new(),
         owner: None,
-        groupings: vec![],
+        groupings: Stack::new(),
         walked: Walked {
             scored: vec![],
             functions: HashMap::new(),
@@ -83,7 +85,7 @@ enum Step<'o> {
         owner: Option<FunctionId>,
     },
     /// Leaves a named grouping outside every function.
-    LeaveGrouping,
+    LeaveGrouping(Stack<String>),
     /// Reads a conditional's else part, once its condition and branch are done.
     ElsePart {
         else_part: &'o ElsePart<ElementId, Mark>,
@@ -103,7 +105,7 @@ struct Walk<'o> {
     /// The scored function that owns what the walk charges: the outermost enclosing function.
     owner: Option<FunctionId>,
     /// The names of the named groupings around the current element, outside every function.
-    groupings: Vec<String>,
+    groupings: Stack<String>,
     walked: Walked,
 }
 
@@ -124,8 +126,8 @@ impl<'o> Walk<'o> {
                 self.owner = owner;
                 vec![]
             }
-            Step::LeaveGrouping => {
-                self.groupings.pop();
+            Step::LeaveGrouping(around) => {
+                self.groupings = around;
                 vec![]
             }
             Step::ElsePart { else_part, keyword } => self.else_part(else_part, keyword)?,
@@ -193,7 +195,7 @@ impl<'o> Walk<'o> {
         let body = if self.owner.is_none() {
             self.walked.scored.push(Scored {
                 id: f,
-                name: names::reported(&self.groupings, &name.text),
+                name: ReportedName::new(self.groupings.clone(), name.text.clone()),
                 location: name.at,
                 start: function.mark.at.byte,
             });
@@ -215,8 +217,9 @@ impl<'o> Walk<'o> {
         let Some(name) = named else {
             return visits(plain).collect();
         };
-        self.groupings.push(name.text);
-        visits(plain).chain([Step::LeaveGrouping]).collect()
+        let around = self.groupings.clone();
+        self.groupings = self.groupings.push(name.text);
+        visits(plain).chain([Step::LeaveGrouping(around)]).collect()
     }
 
     fn ternary(

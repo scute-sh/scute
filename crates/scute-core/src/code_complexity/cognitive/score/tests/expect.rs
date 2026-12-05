@@ -41,7 +41,7 @@ pub fn function_evidence(outline: &Outline, name: &str) -> Vec<String> {
     let scores = scored(outline);
     let function = scores
         .iter()
-        .find(|s| s.name == name)
+        .find(|s| s.name.to_string() == name)
         .unwrap_or_else(|| panic!("no function reported as {name} in {:?}", summary(&scores)));
     function.evidence.iter().map(render).collect()
 }

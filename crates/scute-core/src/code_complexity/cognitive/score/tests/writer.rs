@@ -52,7 +52,12 @@ impl Writer {
             header: vec![],
             body,
         }));
-        let root = self.push_with_rest(Kind::Neutral(Neutral { parts: vec![] }), vec![function]);
+        self.file_holding(vec![function])
+    }
+
+    /// The outline of a file whose root holds `items`.
+    pub fn file_holding(mut self, items: Vec<ElementId>) -> Outline {
+        let root = self.push_with_rest(Kind::Neutral(Neutral { parts: vec![] }), items);
         Outline {
             elements: self.elements,
             root,

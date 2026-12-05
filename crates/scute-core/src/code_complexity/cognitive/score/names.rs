@@ -38,17 +38,6 @@ impl Name {
     }
 }
 
-/// The name a function no function encloses is reported under: the named groupings around it,
-/// outermost first, then its own name, joined by ` > `.
-pub fn reported(groupings: &[String], own: &str) -> String {
-    groupings
-        .iter()
-        .map(String::as_str)
-        .chain([own])
-        .collect::<Vec<_>>()
-        .join(" > ")
-}
-
 /// The first name written for a function or a grouping: the target it's bound to, the target
 /// of the call it's the first function argument of, its declared name, then the call it's
 /// passed to.

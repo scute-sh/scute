@@ -2,12 +2,13 @@
 //! built element by element, so nothing but the scorer runs deep, on a test thread's stack.
 
 use super::builder::mark;
-use super::expect::assert_scores;
+use super::expect::{assert_scores, scored};
 use super::writer::Writer;
 use crate::code_complexity::cognitive::kind::{
-    Call, Conditional, Connective, ElsePart, Function, Kind, Logical, Naming, Neutral, Operator,
-    Ternary,
+    Call, Conditional, Connective, ElsePart, Function, Grouping, Kind, Logical, Naming, Neutral,
+    Operator, Ternary,
 };
+use crate::code_complexity::cognitive::score::ReportedName;
 
 const DEPTH: u32 = 100_000;
 
@@ -132,4 +133,37 @@ fn scores_conditional_inside_a_hundred_thousand_nested_functions() {
     let outline = outline.function_holding(vec![code]);
 
     assert_scores(&outline, [format!("f @1: {}", 1 + DEPTH).as_str()]);
+}
+
+#[test]
+fn names_functions_of_a_hundred_thousand_nested_named_groupings() {
+    let mut outline = Writer::default();
+    let mut inner = vec![];
+    for line in (2..DEPTH + 2).rev() {
+        let function = outline.push(Kind::Function(Function {
+            mark: mark(line, "function"),
+            naming: Naming::default(),
+            header: vec![],
+            body: vec![],
+        }));
+        inner.push(function);
+        inner = vec![outline.push_with_rest(
+            Kind::Grouping(Grouping {
+                naming: Naming {
+                    declared: Some(mark(line, "G")),
+                    ..Naming::default()
+                },
+            }),
+            inner,
+        )];
+    }
+    let outline = outline.file_holding(inner);
+
+    let scores = scored(&outline);
+    let innermost: Option<&ReportedName> = scores.last().map(|function| &function.name);
+    let innermost = innermost.map(|name| name.parts().count());
+    assert_eq!(
+        (scores.len(), innermost),
+        (DEPTH as usize, Some(DEPTH as usize + 1))
+    );
 }

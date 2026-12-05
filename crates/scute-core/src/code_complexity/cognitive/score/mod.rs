@@ -13,6 +13,7 @@ use std::collections::HashMap;
 
 pub use evidence::{
     Evidence, FunctionRef, FunctionScore, Increment, IncrementType, Level, Levels, Region,
+    ReportedName,
 };
 pub use malformed::MalformedOutline;
 

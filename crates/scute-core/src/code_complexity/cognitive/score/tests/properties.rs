@@ -175,7 +175,7 @@ proptest! {
         changed[k] = changed[k].clone().body([if_(line)]);
 
         let others = |scores: Vec<FunctionScore>| {
-            scores.into_iter().filter(|s| s.name != name).collect::<Vec<_>>()
+            scores.into_iter().filter(|s| s.name.to_string() != name).collect::<Vec<_>>()
         };
         prop_assert_eq!(others(scored(&file(changed))), others(scored(&file(items))));
     }

@@ -9,10 +9,7 @@ use crate::code_complexity::cognitive::kind::{Connective, Label, Target};
 /// A function no function encloses, with its score and the increments that make it up.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionScore {
-    /// The named groupings around it, outermost first, then its own name, or the language's word
-    /// for it when nothing names it, joined by ` > `: `describe 'app' > it 'renders'`,
-    /// `Cart > total`.
-    pub name: String,
+    pub name: ReportedName,
     /// The line its name is written on, or its first token's when nothing names it.
     pub line: u32,
     /// The sum of its evidence's amounts.
@@ -160,3 +157,53 @@ impl PartialEq for Levels {
 }
 
 impl Eq for Levels {}
+
+/// The name a scored function is reported under: the named groupings around it, outermost first,
+/// then its own name, or the language's word for it when nothing names it. It displays joined by
+/// ` > `: `describe 'app' > it 'renders'`, `Cart > total`. Functions in the same groupings share
+/// the path, so deep groupings cost one link per grouping, not a copy of the path per function.
+#[derive(Clone)]
+pub struct ReportedName {
+    groupings: Stack<String>,
+    own: String,
+}
+
+impl ReportedName {
+    /// `own`, inside the named groupings `groupings` lists innermost first.
+    pub(super) fn new(groupings: Stack<String>, own: String) -> Self {
+        Self { groupings, own }
+    }
+
+    /// Each part of the name: the groupings, outermost first, then the function's own name.
+    pub fn parts(&self) -> impl Iterator<Item = &str> {
+        let mut innermost_first: Vec<&str> = self.groupings.iter().map(String::as_str).collect();
+        innermost_first.reverse();
+        innermost_first.into_iter().chain([self.own.as_str()])
+    }
+}
+
+impl fmt::Display for ReportedName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (i, part) in self.parts().enumerate() {
+            if i > 0 {
+                f.write_str(" > ")?;
+            }
+            f.write_str(part)?;
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Debug for ReportedName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?}", self.to_string())
+    }
+}
+
+impl PartialEq for ReportedName {
+    fn eq(&self, other: &Self) -> bool {
+        self.groupings.len() == other.groupings.len() && self.parts().eq(other.parts())
+    }
+}
+
+impl Eq for ReportedName {}
