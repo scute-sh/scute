@@ -57,11 +57,97 @@ pub enum Kind<P, M> {
     Neutral { parts: Vec<P> },
 }
 
-/// C33: what's written that names a function or a grouping.
+impl<P: Copy, M> Kind<P, M> {
+    /// Every part this kind claims, slot by slot. A call's candidates are references, not
+    /// parts, so they aren't among them.
+    pub fn parts(&self) -> Vec<P> {
+        match self {
+            Kind::Function { header, body, .. } => {
+                [header, body].into_iter().flatten().copied().collect()
+            }
+            Kind::Conditional {
+                then_branch,
+                else_part,
+                ..
+            } => then_branch
+                .iter()
+                .chain(else_part.iter().flat_map(|e| &e.content))
+                .copied()
+                .collect(),
+            Kind::Ternary {
+                then_branch,
+                else_branch,
+                ..
+            } => [then_branch, else_branch]
+                .into_iter()
+                .flatten()
+                .copied()
+                .collect(),
+            Kind::Switch { cases: parts, .. } | Kind::Neutral { parts } => parts.clone(),
+            Kind::Loop {
+                body, else_clause, ..
+            } => body
+                .iter()
+                .chain(branch(else_clause.as_ref()))
+                .copied()
+                .collect(),
+            Kind::Try {
+                catches,
+                else_clause,
+            } => catches
+                .iter()
+                .flat_map(|catch| &catch.body)
+                .chain(branch(else_clause.as_ref()))
+                .copied()
+                .collect(),
+            Kind::Grouping { .. }
+            | Kind::Logical { .. }
+            | Kind::Parentheses
+            | Kind::Jump { .. }
+            | Kind::Call { .. } => vec![],
+        }
+    }
+}
+
+fn branch<P, M>(clause: Option<&ElseClause<P, M>>) -> impl Iterator<Item = &P> {
+    clause.into_iter().flat_map(|clause| &clause.branch)
+}
+
+/// C33: what's written that names a function or a grouping. Each fact is as written, looking
+/// through parentheses, at the token where it's written. A language reports the facts its code
+/// has; every one is optional. The scorer applies D21 and C31 to them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Naming<M> {
     /// Its declared name: `function walk`, a method's name, `class Cart`.
     pub declared: Option<M>,
+    /// The target it's the value of: a variable, constant, field, property or assignment target.
+    pub bound: Option<M>,
+    /// The call it's passed to directly, as one of that call's arguments.
+    pub passed_to: Option<PassedTo<M>>,
+}
+
+impl<M> Default for Naming<M> {
+    fn default() -> Self {
+        Self {
+            declared: None,
+            bound: None,
+            passed_to: None,
+        }
+    }
+}
+
+/// A call that a function or a grouping is an argument of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PassedTo<M> {
+    /// The callee, when it's a name or a chain of names (`it`, `app.get`, `React.memo`). For an
+    /// object creation, the creation up to its arguments (`new Promise`). `None` for any other callee.
+    pub callee: Option<M>,
+    /// The text of the call's first argument, without its quotes, when it's a string literal.
+    pub first_string: Option<String>,
+    /// Its position among the call's arguments that are written as functions, from 0.
+    pub position: u32,
+    /// The target the call's result is the value of: `Button` in `const Button = memo(…)`.
+    pub result_bound: Option<M>,
 }
 
 /// A conditional's else part, as written (C9, C10). Whether it becomes an else-if clause

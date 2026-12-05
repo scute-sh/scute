@@ -2,7 +2,7 @@
 //! same vocabulary as the outline; `file` flattens a tree of them into an `Outline`.
 
 use crate::code_complexity::cognitive::kind::{
-    Catch, Connective, ElseClause, ElsePart, Kind, Naming, Operator, Target,
+    Catch, Connective, ElseClause, ElsePart, Kind, Naming, Operator, PassedTo, Target,
 };
 use std::collections::HashMap;
 
@@ -84,6 +84,7 @@ pub fn function(name: &str, line: u32) -> Node {
         mark: mark(line, "function"),
         naming: Naming {
             declared: Some(mark(line, name)),
+            ..Naming::default()
         },
         header: vec![],
         body: vec![],
@@ -91,20 +92,40 @@ pub fn function(name: &str, line: u32) -> Node {
     .key(name)
 }
 
-/// A function with no name.
+/// A function with no declared name, labelled `lambda`.
 pub fn lambda(at: impl Into<At>) -> Node {
+    anonymous(at, "lambda")
+}
+
+/// A function with no declared name, labelled `arrow`.
+pub fn arrow(at: impl Into<At>) -> Node {
+    anonymous(at, "arrow")
+}
+
+/// A function with no declared name, labelled `label`.
+pub fn anonymous(at: impl Into<At>, label: &str) -> Node {
     node(Kind::Function {
-        mark: mark(at, "lambda"),
-        naming: Naming { declared: None },
+        mark: mark(at, label),
+        naming: Naming::default(),
         header: vec![],
         body: vec![],
+    })
+}
+
+/// A grouping declared `name`: a class, a module, a namespace.
+pub fn class(name: &str, line: u32) -> Node {
+    node(Kind::Grouping {
+        naming: Naming {
+            declared: Some(mark(line, name)),
+            ..Naming::default()
+        },
     })
 }
 
 /// A grouping with no name, such as a function in a grouping's role that nothing names.
 pub fn grouping() -> Node {
     node(Kind::Grouping {
-        naming: Naming { declared: None },
+        naming: Naming::default(),
     })
 }
 
@@ -217,6 +238,62 @@ pub fn parens(inner: Node) -> Node {
 }
 
 impl Node {
+    /// The target this function or grouping is the value of, written `name`.
+    pub fn bound(mut self, at: impl Into<At>, name: &str) -> Self {
+        self.naming().bound = Some(mark(at, name));
+        self
+    }
+
+    /// The call this function or grouping is passed to, whose callee is written `callee`.
+    pub fn passed_to(self, at: impl Into<At>, callee: &str) -> Self {
+        let mut passed = self.passed_to_unnamed_callee();
+        passed.call_passed_to().callee = Some(mark(at, callee));
+        passed
+    }
+
+    /// The target the result of the call this is passed to is bound to.
+    pub fn result_bound(mut self, at: impl Into<At>, name: &str) -> Self {
+        self.call_passed_to().result_bound = Some(mark(at, name));
+        self
+    }
+
+    /// Passed to a call whose callee is no name or chain of names: `describe.each(table)(…)`.
+    pub fn passed_to_unnamed_callee(mut self) -> Self {
+        self.naming().passed_to = Some(PassedTo {
+            callee: None,
+            first_string: None,
+            position: 0,
+            result_bound: None,
+        });
+        self
+    }
+
+    /// The text of the first argument of the call this is passed to, a string literal.
+    pub fn first_string(mut self, text: &str) -> Self {
+        self.call_passed_to().first_string = Some(text.to_owned());
+        self
+    }
+
+    /// Its position among the function arguments of the call it's passed to.
+    pub fn position(mut self, position: u32) -> Self {
+        self.call_passed_to().position = position;
+        self
+    }
+
+    fn call_passed_to(&mut self) -> &mut PassedTo<Mark> {
+        self.naming()
+            .passed_to
+            .as_mut()
+            .expect("passed to a call: call passed_to first")
+    }
+
+    fn naming(&mut self) -> &mut Naming<Mark> {
+        match &mut self.kind {
+            Kind::Function { naming, .. } | Kind::Grouping { naming } => naming,
+            other => panic!("{other:?} has no naming facts"),
+        }
+    }
+
     /// Names this function for calls' candidates.
     pub fn key(mut self, key: &str) -> Self {
         self.key = Some(key.to_owned());

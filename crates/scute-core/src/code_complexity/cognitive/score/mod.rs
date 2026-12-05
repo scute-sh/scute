@@ -12,7 +12,7 @@ pub fn score(outline: &Outline) -> Vec<FunctionScore> {
     let mut walked = walk::walk(outline, &facts);
     let recursion = recursion::entries(&walked, &facts);
     walked.entries.extend(recursion);
-    evidence::assemble(outline, walked)
+    evidence::assemble(&facts, walked)
 }
 
 #[cfg(test)]

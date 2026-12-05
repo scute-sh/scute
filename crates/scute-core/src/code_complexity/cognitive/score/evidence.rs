@@ -1,6 +1,7 @@
+use super::facts::Facts;
 use super::walk::Walked;
-use crate::code_complexity::cognitive::kind::{Connective, Kind, Label, Target};
-use crate::code_complexity::cognitive::outline::{FunctionId, Outline};
+use crate::code_complexity::cognitive::kind::{Connective, Label, Target};
+use crate::code_complexity::cognitive::outline::FunctionId;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,7 +95,7 @@ pub enum LevelKind {
 
 /// R14: each scored function with its entries in source order, summed. Entries at the same
 /// position keep the walk's order, so a structural entry comes before its nesting entry.
-pub fn assemble(outline: &Outline, walked: Walked) -> Vec<FunctionScore> {
+pub fn assemble(facts: &Facts, walked: Walked) -> Vec<FunctionScore> {
     let mut entries = walked.entries;
     entries.sort_by_key(|entry| entry.at.byte);
     let mut owned: HashMap<FunctionId, Vec<Evidence>> = HashMap::new();
@@ -105,14 +106,10 @@ pub fn assemble(outline: &Outline, walked: Walked) -> Vec<FunctionScore> {
         .scored
         .into_iter()
         .map(|f| {
-            let Kind::Function { naming, .. } = &outline.element(f).kind else {
-                unreachable!("only functions are scored")
-            };
-            let name = naming.declared.as_ref().expect("a declared name");
             let evidence = owned.remove(&f).unwrap_or_default();
             FunctionScore {
-                name: name.label.to_string(),
-                line: name.at.line,
+                name: facts.reported_name(f).to_owned(),
+                line: facts.location(f).at.line,
                 score: evidence.iter().map(|e| e.amount).sum(),
                 evidence,
             }
