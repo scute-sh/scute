@@ -601,13 +601,19 @@ impl CheckResult {
     }
 }
 
+/// A binary path that can't exist, for unit tests that never spawn scute.
+/// Spawning it by mistake fails with `NotFound` instead of quietly running
+/// whatever scute sits on `PATH`.
+#[cfg(test)]
+const MISSING_BINARY: &str = "/scute-is-never-spawned-from-unit-tests";
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// These tests only build the project, so no binary ever gets spawned.
     fn scute_that_never_runs() -> Scute {
-        Scute::new("scute", Interface::Cli)
+        Scute::new(MISSING_BINARY, Interface::Cli)
     }
 
     fn entries(dir: &Path) -> Vec<String> {

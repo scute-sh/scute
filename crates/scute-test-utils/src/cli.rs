@@ -186,11 +186,12 @@ impl Backend for CliBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::MISSING_BINARY;
 
     #[test]
     #[should_panic(expected = "only Interface::Mcp can pass an empty path list")]
     fn args_driver_refuses_empty_path_list() {
-        let driver = CliBackend::args("scute".into());
+        let driver = CliBackend::args(MISSING_BINARY.into());
 
         driver.invocation(&CheckInput::CodeComplexity {
             paths: Some(vec![]),
@@ -200,7 +201,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "only Interface::Mcp can pass an empty path list")]
     fn args_driver_refuses_empty_focus_file_list() {
-        let driver = CliBackend::args("scute".into());
+        let driver = CliBackend::args(MISSING_BINARY.into());
 
         driver.invocation(&CheckInput::CodeSimilarity {
             source_dir: None,
@@ -210,7 +211,7 @@ mod tests {
 
     #[test]
     fn args_driver_passes_paths_as_arguments_with_stdin_closed() {
-        let driver = CliBackend::args("scute".into());
+        let driver = CliBackend::args(MISSING_BINARY.into());
 
         let invocation = driver.invocation(&CheckInput::CodeComplexity {
             paths: Some(vec!["a.rs".into()]),
@@ -227,7 +228,7 @@ mod tests {
 
     #[test]
     fn stdin_driver_pipes_paths_one_per_line() {
-        let driver = CliBackend::stdin("scute".into());
+        let driver = CliBackend::stdin(MISSING_BINARY.into());
 
         let invocation = driver.invocation(&CheckInput::CodeComplexity {
             paths: Some(vec!["a.rs".into(), "b.rs".into()]),
@@ -244,7 +245,7 @@ mod tests {
 
     #[test]
     fn stdin_driver_runs_similarity_without_focus_files_as_empty_pipe() {
-        let driver = CliBackend::stdin("scute".into());
+        let driver = CliBackend::stdin(MISSING_BINARY.into());
 
         let invocation = driver.invocation(&CheckInput::CodeSimilarity {
             source_dir: None,
@@ -262,7 +263,7 @@ mod tests {
 
     #[test]
     fn stdin_driver_runs_without_input_as_empty_pipe() {
-        let driver = CliBackend::stdin("scute".into());
+        let driver = CliBackend::stdin(MISSING_BINARY.into());
 
         let invocation = driver.invocation(&CheckInput::CodeComplexity { paths: None });
 
@@ -278,7 +279,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "only Interface::Mcp can pass an empty path list")]
     fn stdin_driver_refuses_empty_path_list() {
-        let driver = CliBackend::stdin("scute".into());
+        let driver = CliBackend::stdin(MISSING_BINARY.into());
 
         driver.invocation(&CheckInput::CodeComplexity {
             paths: Some(vec![]),
@@ -287,7 +288,7 @@ mod tests {
 
     #[test]
     fn args_driver_runs_without_input_with_no_paths_and_stdin_closed() {
-        let driver = CliBackend::args("scute".into());
+        let driver = CliBackend::args(MISSING_BINARY.into());
 
         let invocation = driver.invocation(&CheckInput::CodeComplexity { paths: None });
 
