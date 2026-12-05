@@ -143,9 +143,7 @@ impl<'o> Walk<'o> {
         let steps = match &element.kind {
             Kind::Function(function) => self.function(id, function, plain),
             Kind::Grouping(grouping) => self.grouping(grouping, plain),
-            Kind::Conditional(_) => {
-                Clause::of(element).map_or_else(Vec::new, |head| self.chain(head))
-            }
+            Kind::Conditional(conditional) => self.chain(Clause::new(conditional, plain)),
             Kind::Ternary(ternary) => self.ternary(ternary, plain),
             Kind::Switch(switch) => self.switch(switch, plain),
             Kind::Loop(a_loop) => self.loop_(a_loop, plain),
@@ -169,6 +167,21 @@ impl<'o> Walk<'o> {
             }
             _ => Err(MalformedOutline::ReachedTwice { id }),
         }
+    }
+
+    /// What `take` makes of the element `id` names, reaching the element only when that's
+    /// something. So a lookahead claims exactly the elements it takes in, and the rest are
+    /// left for their own visit.
+    fn claim_if<T>(
+        &mut self,
+        id: ElementId,
+        take: impl FnOnce(&'o Element) -> Option<T>,
+    ) -> Result<Option<T>, MalformedOutline> {
+        let Some(taken) = take(self.peek(id)?) else {
+            return Ok(None);
+        };
+        self.reach(id)?;
+        Ok(Some(taken))
     }
 
     /// The element `id` names, without reaching it.

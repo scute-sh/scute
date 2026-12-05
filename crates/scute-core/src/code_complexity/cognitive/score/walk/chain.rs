@@ -1,8 +1,8 @@
 //! Conditional chains: an `if`, its else-ifs and its else, read clause by clause.
 
 use super::{Step, Walk, level, visits};
-use crate::code_complexity::cognitive::kind::{ElsePart, Kind, Label};
-use crate::code_complexity::cognitive::outline::{Element, ElementId, Mark};
+use crate::code_complexity::cognitive::kind::{Conditional, ElsePart, Kind, Label};
+use crate::code_complexity::cognitive::outline::{ElementId, Mark};
 use crate::code_complexity::cognitive::score::evidence::{Increment, Level, Region};
 use crate::code_complexity::cognitive::score::malformed::MalformedOutline;
 
@@ -16,17 +16,17 @@ pub(super) struct Clause<'o> {
 }
 
 impl<'o> Clause<'o> {
-    /// The clause an element is, when it's a conditional. Its condition is its plain code.
-    pub(super) fn of(element: &'o Element) -> Option<Self> {
-        let Kind::Conditional(conditional) = &element.kind else {
-            return None;
-        };
-        Some(Self {
+    /// The clause a conditional element holds, with its plain code as its condition.
+    pub(super) fn new(
+        conditional: &'o Conditional<ElementId, Mark>,
+        condition: &'o [ElementId],
+    ) -> Self {
+        Self {
             keyword: &conditional.keyword,
-            condition: &element.rest,
+            condition,
             then_branch: &conditional.then_branch,
             else_part: conditional.else_part.as_ref(),
-        })
+        }
     }
 }
 
@@ -79,10 +79,13 @@ impl<'o> Walk<'o> {
         let [only] = else_part.content.as_slice() else {
             return Ok(None);
         };
-        if else_part.is_block || !matches!(self.peek(*only)?.kind, Kind::Conditional(_)) {
+        if else_part.is_block {
             return Ok(None);
         }
-        Ok(Clause::of(self.reach(*only)?))
+        self.claim_if(*only, |element| match &element.kind {
+            Kind::Conditional(conditional) => Some(Clause::new(conditional, &element.rest)),
+            _ => None,
+        })
     }
 }
 
