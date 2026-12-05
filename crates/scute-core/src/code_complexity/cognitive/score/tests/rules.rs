@@ -562,7 +562,7 @@ mod r11_jumps {
                 "break 'outer",
                 "outer",
             )
-            .header([value])])]),
+            .carrying([value])])]),
         ]);
 
         assert_evidence(

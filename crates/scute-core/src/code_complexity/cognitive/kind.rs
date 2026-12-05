@@ -66,60 +66,159 @@ pub enum Kind<P, M> {
     Neutral { parts: Vec<P> },
 }
 
+impl<P, M> Kind<P, M> {
+    /// The same kind with each part it claims mapped by `part`, slot by slot. A call's
+    /// candidates are references, not parts: they come back unmapped beside the kind, and the
+    /// mapped call holds none.
+    pub fn map_parts<Q>(self, mut part: impl FnMut(P) -> Q) -> (Kind<Q, M>, Vec<P>) {
+        let mut all = |parts: Vec<P>| parts.into_iter().map(&mut part).collect::<Vec<Q>>();
+        let mut candidates_held = vec![];
+        let kind = match self {
+            Kind::Function {
+                mark,
+                naming,
+                header,
+                body,
+            } => Kind::Function {
+                mark,
+                naming,
+                header: all(header),
+                body: all(body),
+            },
+            Kind::Grouping { naming } => Kind::Grouping { naming },
+            Kind::Conditional {
+                keyword,
+                then_branch,
+                else_part,
+            } => Kind::Conditional {
+                keyword,
+                then_branch: all(then_branch),
+                else_part: else_part.map(
+                    |ElsePart {
+                         keyword,
+                         is_block,
+                         content,
+                     }| ElsePart {
+                        keyword,
+                        is_block,
+                        content: all(content),
+                    },
+                ),
+            },
+            Kind::Ternary {
+                operator,
+                then_branch,
+                else_branch,
+            } => Kind::Ternary {
+                operator,
+                then_branch: all(then_branch),
+                else_branch: all(else_branch),
+            },
+            Kind::Switch { keyword, cases } => Kind::Switch {
+                keyword,
+                cases: all(cases),
+            },
+            Kind::Loop {
+                keyword,
+                body,
+                else_clause,
+            } => Kind::Loop {
+                keyword,
+                body: all(body),
+                else_clause: else_clause.map(|ElseClause { keyword, branch }| ElseClause {
+                    keyword,
+                    branch: all(branch),
+                }),
+            },
+            Kind::Try {
+                catches,
+                else_clause,
+            } => Kind::Try {
+                catches: catches
+                    .into_iter()
+                    .map(|Catch { keyword, body }| Catch {
+                        keyword,
+                        body: all(body),
+                    })
+                    .collect(),
+                else_clause: else_clause.map(|ElseClause { keyword, branch }| ElseClause {
+                    keyword,
+                    branch: all(branch),
+                }),
+            },
+            Kind::Logical { operators } => Kind::Logical { operators },
+            Kind::Parentheses => Kind::Parentheses,
+            Kind::Jump { keyword, target } => Kind::Jump { keyword, target },
+            Kind::Call { mark, candidates } => {
+                candidates_held = candidates;
+                Kind::Call {
+                    mark,
+                    candidates: vec![],
+                }
+            }
+            Kind::Neutral { parts } => Kind::Neutral { parts: all(parts) },
+        };
+        (kind, candidates_held)
+    }
+}
+
 impl<P: Copy, M> Kind<P, M> {
     /// Every part this kind claims, slot by slot. A call's candidates are references, not
     /// parts, so they aren't among them.
     pub fn parts(&self) -> Vec<P> {
-        match self {
-            Kind::Function { header, body, .. } => {
-                [header, body].into_iter().flatten().copied().collect()
-            }
+        let slots: Vec<&Vec<P>> = match self {
+            Kind::Function {
+                mark: _,
+                naming: _,
+                header,
+                body,
+            } => vec![header, body],
             Kind::Conditional {
+                keyword: _,
                 then_branch,
                 else_part,
-                ..
-            } => then_branch
-                .iter()
-                .chain(else_part.iter().flat_map(|e| &e.content))
-                .copied()
+            } => std::iter::once(then_branch)
+                .chain(else_part.as_ref().map(|part| &part.content))
                 .collect(),
             Kind::Ternary {
+                operator: _,
                 then_branch,
                 else_branch,
-                ..
-            } => [then_branch, else_branch]
-                .into_iter()
-                .flatten()
-                .copied()
-                .collect(),
-            Kind::Switch { cases: parts, .. } | Kind::Neutral { parts } => parts.clone(),
+            } => vec![then_branch, else_branch],
+            Kind::Switch {
+                keyword: _,
+                cases: parts,
+            }
+            | Kind::Neutral { parts } => vec![parts],
             Kind::Loop {
-                body, else_clause, ..
-            } => body
-                .iter()
-                .chain(branch(else_clause.as_ref()))
-                .copied()
+                keyword: _,
+                body,
+                else_clause,
+            } => std::iter::once(body)
+                .chain(else_clause.as_ref().map(|clause| &clause.branch))
                 .collect(),
             Kind::Try {
                 catches,
                 else_clause,
             } => catches
                 .iter()
-                .flat_map(|catch| &catch.body)
-                .chain(branch(else_clause.as_ref()))
-                .copied()
+                .map(|catch| &catch.body)
+                .chain(else_clause.as_ref().map(|clause| &clause.branch))
                 .collect(),
-            Kind::Grouping { .. }
-            | Kind::Logical { .. }
+            Kind::Grouping { naming: _ }
+            | Kind::Logical { operators: _ }
             | Kind::Parentheses
-            | Kind::Jump { .. }
-            | Kind::Call { .. } => vec![],
-        }
+            | Kind::Jump {
+                keyword: _,
+                target: _,
+            }
+            | Kind::Call {
+                mark: _,
+                candidates: _,
+            } => vec![],
+        };
+        slots.into_iter().flatten().copied().collect()
     }
-}
-
-fn branch<P, M>(clause: Option<&ElseClause<P, M>>) -> impl Iterator<Item = &P> {
-    clause.into_iter().flat_map(|clause| &clause.branch)
 }
 
 /// C33: what's written that names a function or a grouping. Each fact is as written, looking

@@ -14,7 +14,12 @@ pub struct Node {
     pub(super) rest: Vec<Node>,
     /// How calls name this function as their candidate.
     key: Option<String>,
+    /// The keys of the functions this call may make run.
+    candidates: Vec<String>,
 }
+
+/// How many columns a line holds. Marks sort by line, then column.
+const COLUMNS_PER_LINE: u32 = 1_000;
 
 /// Where a mark is written: a line, or a line and a column when several marks share a line.
 #[derive(Debug, Clone, Copy)]
@@ -37,9 +42,13 @@ impl From<(u32, u32)> for At {
 
 pub fn mark(at: impl Into<At>, label: &str) -> Mark {
     let At { line, column } = at.into();
+    assert!(
+        column < COLUMNS_PER_LINE,
+        "column {column} past the end of a line"
+    );
     Mark {
         at: Position {
-            byte: line as usize * 1_000 + column as usize,
+            byte: (line * COLUMNS_PER_LINE + column) as usize,
             line,
         },
         label: label.to_owned().into(),
@@ -51,20 +60,22 @@ fn node(kind: Kind<Node, Mark>) -> Node {
         kind,
         rest: vec![],
         key: None,
+        candidates: vec![],
     }
 }
 
-/// Plain code that earns nothing: a name, a statement, a negation of `nodes`.
+/// Plain code that earns nothing: a name, a literal, a statement.
 pub fn code() -> Node {
     block([])
 }
 
 /// Neutral code holding `nodes`: a block, a `try`, a label, a negation.
 pub fn block(nodes: impl IntoIterator<Item = Node>) -> Node {
-    node(Kind::Neutral { parts: vec![] }).header(nodes)
+    node(Kind::Neutral { parts: vec![] }).with_rest(nodes)
 }
 
-/// `return`, `throw`, a plain `break`: neutral code (C26).
+/// `return`, `throw`, a plain `break`. The outline has no kind for a jump without a target, so
+/// it's plain neutral code.
 pub fn jump_without_target() -> Node {
     code()
 }
@@ -170,7 +181,7 @@ pub fn try_(nodes: impl IntoIterator<Item = Node>) -> Node {
         catches: vec![],
         else_clause: None,
     })
-    .header(nodes)
+    .with_rest(nodes)
 }
 
 /// A jump spelled `label` that names `target`: `continue OUT`, `break done`.
@@ -206,7 +217,7 @@ pub fn logical(
     node(Kind::Logical {
         operators: operators.into_iter().collect(),
     })
-    .header(operands)
+    .with_rest(operands)
 }
 
 pub fn and(at: impl Into<At>) -> Operator<Mark> {
@@ -231,7 +242,7 @@ pub fn operator(at: impl Into<At>, label: &str, connective: Connective) -> Opera
 
 /// Parentheses around `inner`, only to group it.
 pub fn parens(inner: Node) -> Node {
-    node(Kind::Parentheses).header([inner])
+    node(Kind::Parentheses).with_rest([inner])
 }
 
 impl Node {
@@ -299,12 +310,13 @@ impl Node {
 
     /// The functions this call may make run, by key.
     pub fn candidates<K: AsRef<str>>(mut self, keys: impl IntoIterator<Item = K>) -> Self {
-        match &mut self.kind {
-            Kind::Call { candidates, .. } => {
-                candidates.extend(keys.into_iter().map(|key| code().key(key.as_ref())));
-            }
-            other => panic!("{other:?} has no candidates"),
-        }
+        assert!(
+            matches!(self.kind, Kind::Call { .. }),
+            "{:?} has no candidates",
+            self.kind
+        );
+        self.candidates
+            .extend(keys.into_iter().map(|key| key.as_ref().to_owned()));
         self
     }
 
@@ -354,20 +366,45 @@ impl Node {
         regions
     }
 
-    fn key_of(&self) -> String {
-        self.key
-            .clone()
-            .expect("a candidate names a function by key")
+    /// A structure's or a function's header: its condition, control, subject or parameters.
+    pub fn header(self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        assert!(
+            matches!(
+                self.kind,
+                Kind::Function { .. }
+                    | Kind::Conditional { .. }
+                    | Kind::Ternary { .. }
+                    | Kind::Switch { .. }
+                    | Kind::Loop { .. }
+            ),
+            "{:?} has no header",
+            self.kind
+        );
+        self.with_rest(nodes)
     }
 
-    /// Plain code at the element's own level: a structure's or a function's header (C15).
-    pub fn header(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
-        self.rest.extend(nodes);
-        self
+    /// What a grouping holds, at its own level.
+    pub fn holds(self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        assert!(
+            matches!(self.kind, Kind::Grouping { .. }),
+            "{:?} holds nothing",
+            self.kind
+        );
+        self.with_rest(nodes)
     }
 
-    /// What a grouping holds: plain code at its own level.
-    pub fn holds(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
+    /// What a jump carries, such as the value of a `break`.
+    pub fn carrying(self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        assert!(
+            matches!(self.kind, Kind::Jump { .. }),
+            "{:?} carries nothing",
+            self.kind
+        );
+        self.with_rest(nodes)
+    }
+
+    /// Plain code at the element's own level, whatever its kind.
+    fn with_rest(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
         self.rest.extend(nodes);
         self
     }
@@ -468,9 +505,13 @@ impl Node {
     }
 
     /// A `try`'s `finally` block: plain code at the `try`'s level.
-    pub fn finally(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
-        self.rest.extend(nodes);
-        self
+    pub fn finally(self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        assert!(
+            matches!(self.kind, Kind::Try { .. }),
+            "{:?} has no finally block",
+            self.kind
+        );
+        self.with_rest(nodes)
     }
 
     /// The `else` of a loop or a `try`, holding `branch`.
@@ -520,127 +561,39 @@ pub fn file(items: impl IntoIterator<Item = Node>) -> Outline {
 #[derive(Default)]
 struct Flattening {
     elements: Vec<Element>,
-    functions: HashMap<String, ElementId>,
+    functions: HashMap<String, Vec<ElementId>>,
     calls: Vec<(usize, Vec<String>)>,
 }
 
 impl Flattening {
     fn add(&mut self, node: Node) -> ElementId {
-        let candidates = match &node.kind {
-            Kind::Call { candidates, .. } => Some(candidates.iter().map(Node::key_of).collect()),
-            _ => None,
-        };
-        let kind = self.add_kind(node.kind);
-        let rest = self.add_all(node.rest);
+        let (kind, _) = node.kind.map_parts(|part| self.add(part));
+        let rest = node.rest.into_iter().map(|part| self.add(part)).collect();
         self.elements.push(Element { kind, rest });
         let index = self.elements.len() - 1;
         if let Some(key) = node.key {
-            self.functions.insert(key, ElementId::new(index));
+            self.functions
+                .entry(key)
+                .or_default()
+                .push(ElementId::new(index));
         }
-        if let Some(keys) = candidates {
-            self.calls.push((index, keys));
+        if !node.candidates.is_empty() {
+            self.calls.push((index, node.candidates));
         }
         ElementId::new(index)
-    }
-
-    fn add_kind(&mut self, kind: Kind<Node, Mark>) -> Kind<ElementId, Mark> {
-        match kind {
-            Kind::Function {
-                mark,
-                naming,
-                header,
-                body,
-            } => Kind::Function {
-                mark,
-                naming,
-                header: self.add_all(header),
-                body: self.add_all(body),
-            },
-            Kind::Conditional {
-                keyword,
-                then_branch,
-                else_part,
-            } => Kind::Conditional {
-                keyword,
-                then_branch: self.add_all(then_branch),
-                else_part: else_part.map(|e| ElsePart {
-                    keyword: e.keyword,
-                    is_block: e.is_block,
-                    content: self.add_all(e.content),
-                }),
-            },
-            Kind::Ternary {
-                operator,
-                then_branch,
-                else_branch,
-            } => Kind::Ternary {
-                operator,
-                then_branch: self.add_all(then_branch),
-                else_branch: self.add_all(else_branch),
-            },
-            Kind::Switch { keyword, cases } => Kind::Switch {
-                keyword,
-                cases: self.add_all(cases),
-            },
-            Kind::Loop {
-                keyword,
-                body,
-                else_clause,
-            } => Kind::Loop {
-                keyword,
-                body: self.add_all(body),
-                else_clause: else_clause.map(|clause| self.add_else_clause(clause)),
-            },
-            Kind::Try {
-                catches,
-                else_clause,
-            } => Kind::Try {
-                catches: catches
-                    .into_iter()
-                    .map(|catch| Catch {
-                        keyword: catch.keyword,
-                        body: self.add_all(catch.body),
-                    })
-                    .collect(),
-                else_clause: else_clause.map(|clause| self.add_else_clause(clause)),
-            },
-            Kind::Call { mark, .. } => Kind::Call {
-                mark,
-                candidates: vec![],
-            },
-            Kind::Grouping { naming } => Kind::Grouping { naming },
-            Kind::Logical { operators } => Kind::Logical { operators },
-            Kind::Parentheses => Kind::Parentheses,
-            Kind::Jump { keyword, target } => Kind::Jump { keyword, target },
-            Kind::Neutral { parts } => Kind::Neutral {
-                parts: self.add_all(parts),
-            },
-        }
-    }
-
-    fn add_else_clause(&mut self, clause: ElseClause<Node, Mark>) -> ElseClause<ElementId, Mark> {
-        ElseClause {
-            keyword: clause.keyword,
-            branch: self.add_all(clause.branch),
-        }
-    }
-
-    fn add_all(&mut self, nodes: Vec<Node>) -> Vec<ElementId> {
-        nodes.into_iter().map(|node| self.add(node)).collect()
     }
 
     fn resolve_candidates(&mut self) {
         for (call, keys) in std::mem::take(&mut self.calls) {
             let Kind::Call { candidates, .. } = &mut self.elements[call].kind else {
-                unreachable!("a call element")
+                panic!("only a call has candidates");
             };
             *candidates = keys
                 .iter()
-                .map(|key| {
-                    *self
-                        .functions
-                        .get(key)
-                        .unwrap_or_else(|| panic!("no function keyed {key}"))
+                .map(|key| match self.functions.get(key).map(Vec::as_slice) {
+                    Some([function]) => *function,
+                    Some(_) => panic!("several functions keyed {key}: give each a .key(…)"),
+                    None => panic!("no function keyed {key}"),
                 })
                 .collect();
         }
