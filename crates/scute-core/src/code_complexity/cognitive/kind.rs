@@ -38,8 +38,9 @@ pub struct Function<P, M> {
     /// locates a function with no name.
     pub mark: M,
     pub naming: Naming<M>,
-    /// Header parts written outside the function's own node, such as decorators written before
-    /// it. Usually empty.
+    /// Header code the function claims as its own though it isn't among its children, such as
+    /// decorators written before it. Usually empty. The scorer reads it like `rest`: at the
+    /// level around the function.
     pub header: Vec<P>,
     pub body: Vec<P>,
 }
@@ -121,7 +122,9 @@ pub struct Call<R, M> {
 /// null-safe operators, logical assignments, jumps without a target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Neutral<P> {
-    /// Children claimed explicitly, only when the order they're claimed in matters.
+    /// Children it claims explicitly, which lets whoever builds the outline give a child to
+    /// this element before a sibling of it can claim the child. The scorer reads them like
+    /// `rest`: plain code at the element's own level.
     pub parts: Vec<P>,
 }
 
@@ -135,19 +138,14 @@ impl<P, R, M> Kind<P, R, M> {
             Kind::Grouping(grouping) => Kind::Grouping(grouping),
             Kind::Conditional(conditional) => Kind::Conditional(conditional.mapped(part)),
             Kind::Ternary(ternary) => Kind::Ternary(ternary.mapped(part)),
-            Kind::Switch(Switch { keyword, cases }) => Kind::Switch(Switch {
-                keyword,
-                cases: map_all(cases, part),
-            }),
+            Kind::Switch(switch) => Kind::Switch(switch.mapped(part)),
             Kind::Loop(a_loop) => Kind::Loop(a_loop.mapped(part)),
             Kind::Try(a_try) => Kind::Try(a_try.mapped(part)),
             Kind::Logical(logical) => Kind::Logical(logical),
             Kind::Parentheses => Kind::Parentheses,
             Kind::Jump(jump) => Kind::Jump(jump),
             Kind::Call(call) => Kind::Call(call),
-            Kind::Neutral(Neutral { parts }) => Kind::Neutral(Neutral {
-                parts: map_all(parts, part),
-            }),
+            Kind::Neutral(neutral) => Kind::Neutral(neutral.mapped(part)),
         }
     }
 
@@ -171,38 +169,6 @@ impl<P, R, M> Kind<P, R, M> {
             Kind::Neutral(neutral) => Kind::Neutral(neutral),
         }
     }
-
-    /// Every slot of parts this kind claims, in order.
-    pub fn slots(&self) -> Vec<&[P]> {
-        match self {
-            Kind::Function(function) => function.claimed(),
-            Kind::Conditional(conditional) => conditional.claimed(),
-            Kind::Ternary(Ternary {
-                operator: _,
-                then_branch,
-                else_branch,
-            }) => vec![then_branch, else_branch],
-            Kind::Switch(Switch { keyword: _, cases }) => vec![cases],
-            Kind::Loop(Loop {
-                keyword: _,
-                body,
-                else_clause,
-            }) => std::iter::once(body.as_slice())
-                .chain(
-                    else_clause
-                        .iter()
-                        .map(|Branch { keyword: _, body }| body.as_slice()),
-                )
-                .collect(),
-            Kind::Try(a_try) => a_try.claimed(),
-            Kind::Neutral(Neutral { parts }) => vec![parts],
-            Kind::Grouping(_)
-            | Kind::Logical(_)
-            | Kind::Parentheses
-            | Kind::Jump(_)
-            | Kind::Call(_) => vec![],
-        }
-    }
 }
 
 fn map_all<P, Q>(parts: Vec<P>, part: &mut impl FnMut(P) -> Q) -> Vec<Q> {
@@ -218,16 +184,6 @@ impl<P, M> Function<P, M> {
             naming: self.naming,
         }
     }
-
-    fn claimed(&self) -> Vec<&[P]> {
-        let Function {
-            mark: _,
-            naming: _,
-            header,
-            body,
-        } = self;
-        vec![header, body]
-    }
 }
 
 impl<P, M> Conditional<P, M> {
@@ -242,20 +198,6 @@ impl<P, M> Conditional<P, M> {
             keyword: self.keyword,
         }
     }
-
-    fn claimed(&self) -> Vec<&[P]> {
-        let Conditional {
-            keyword: _,
-            then_branch,
-            else_part,
-        } = self;
-        let content = else_part
-            .as_ref()
-            .map(|ElsePart { content, .. }| content.as_slice());
-        std::iter::once(then_branch.as_slice())
-            .chain(content)
-            .collect()
-    }
 }
 
 impl<P, M> Ternary<P, M> {
@@ -264,6 +206,15 @@ impl<P, M> Ternary<P, M> {
             then_branch: map_all(self.then_branch, part),
             else_branch: map_all(self.else_branch, part),
             operator: self.operator,
+        }
+    }
+}
+
+impl<P, M> Switch<P, M> {
+    fn mapped<Q>(self, part: &mut impl FnMut(P) -> Q) -> Switch<Q, M> {
+        Switch {
+            cases: map_all(self.cases, part),
+            keyword: self.keyword,
         }
     }
 }
@@ -289,17 +240,13 @@ impl<P, M> Try<P, M> {
             else_clause: self.else_clause.map(|clause| clause.mapped(part)),
         }
     }
+}
 
-    fn claimed(&self) -> Vec<&[P]> {
-        let Try {
-            catches,
-            else_clause,
-        } = self;
-        catches
-            .iter()
-            .chain(else_clause)
-            .map(|Branch { keyword: _, body }| body.as_slice())
-            .collect()
+impl<P> Neutral<P> {
+    fn mapped<Q>(self, part: &mut impl FnMut(P) -> Q) -> Neutral<Q> {
+        Neutral {
+            parts: map_all(self.parts, part),
+        }
     }
 }
 

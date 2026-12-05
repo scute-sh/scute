@@ -28,15 +28,16 @@ pub type Path = Vec<(usize, usize)>;
 /// Every region of `items`, the file's own first.
 pub fn regions(items: &[Node]) -> Vec<(Slot, Path)> {
     let mut found = vec![(Slot::Code, vec![])];
-    collect(items, &mut vec![], &mut found);
+    collect(&mut items.to_vec(), &mut vec![], &mut found);
     found
 }
 
 /// Every element of a region `keep` accepts, by the region's path and the element's index.
 pub fn elements(items: &[Node], keep: impl Fn(Slot, &Node) -> bool) -> Vec<(Path, usize)> {
+    let mut items = items.to_vec();
     let mut found = vec![];
-    for (slot, path) in regions(items) {
-        let region = region_in(items, &path);
+    for (slot, path) in regions(&items) {
+        let region = region_at(&mut items, &path);
         found.extend(
             (0..region.len())
                 .filter(|&i| keep(slot, &region[i]))
@@ -46,22 +47,13 @@ pub fn elements(items: &[Node], keep: impl Fn(Slot, &Node) -> bool) -> Vec<(Path
     found
 }
 
-/// The region at `path`, to read.
-fn region_in<'a>(items: &'a [Node], path: &[(usize, usize)]) -> &'a [Node] {
-    path.iter().fold(items, |region, &(n, r)| {
-        regions_of(&region[n])
-            .into_iter()
-            .nth(r)
-            .map_or(&[][..], |(_, inner)| inner)
-    })
-}
-
-/// The region at `path`, to change.
+/// The region at `path`.
 pub fn region_at<'a>(items: &'a mut Vec<Node>, path: &[(usize, usize)]) -> &'a mut Vec<Node> {
     path.iter().fold(items, |region, &(n, r)| {
-        regions_of_mut(&mut region[n])
+        regions_of(&mut region[n])
             .into_iter()
             .nth(r)
+            .map(|(_, inner)| inner)
             .expect("a region on the path")
     })
 }
@@ -74,14 +66,14 @@ pub fn element_at<'a>(items: &'a mut Vec<Node>, (path, index): &(Path, usize)) -
 pub fn for_each_node(region: &mut [Node], visit: &mut impl FnMut(&mut Node)) {
     for node in region {
         visit(node);
-        for inner in regions_of_mut(node) {
+        for (_, inner) in regions_of(node) {
             for_each_node(inner, visit);
         }
     }
 }
 
-fn collect(region: &[Node], path: &mut Path, found: &mut Vec<(Slot, Path)>) {
-    for (n, node) in region.iter().enumerate() {
+fn collect(region: &mut [Node], path: &mut Path, found: &mut Vec<(Slot, Path)>) {
+    for (n, node) in region.iter_mut().enumerate() {
         for (r, (slot, inner)) in regions_of(node).into_iter().enumerate() {
             path.push((n, r));
             found.push((slot, path.clone()));
@@ -91,66 +83,49 @@ fn collect(region: &[Node], path: &mut Path, found: &mut Vec<(Slot, Path)>) {
     }
 }
 
-/// Every region of a node, slot by slot, then its plain code.
-fn regions_of(node: &Node) -> Vec<(Slot, &[Node])> {
-    let else_part = matches!(&node.kind, Kind::Conditional(c) if c.else_part.is_some());
-    let slots = node.kind.slots();
-    let last = slots.len().saturating_sub(1);
-    let mut regions: Vec<(Slot, &[Node])> = slots
-        .into_iter()
-        .enumerate()
-        .map(|(i, slot)| {
-            let kind = if else_part && i == last {
-                Slot::ElsePart
-            } else {
-                Slot::Code
-            };
-            (kind, slot)
-        })
-        .collect();
-    regions.push((plain_slot(node), &node.rest));
-    regions
-}
-
-fn plain_slot(node: &Node) -> Slot {
-    match node.kind {
+/// Every region of a node, slot by slot, then its plain code, each with what it holds. The one
+/// place a kind's slots and their order are written for tests.
+fn regions_of(node: &mut Node) -> Vec<(Slot, &mut Vec<Node>)> {
+    let plain = match node.kind {
         Kind::Logical(_) | Kind::Parentheses => Slot::Operands,
         _ => Slot::Code,
-    }
-}
-
-/// The same regions as `regions_of`, in the same order, to change them.
-fn regions_of_mut(node: &mut Node) -> Vec<&mut Vec<Node>> {
-    let mut regions: Vec<&mut Vec<Node>> = match &mut node.kind {
+    };
+    let code = |region| (Slot::Code, region);
+    let mut regions: Vec<(Slot, &mut Vec<Node>)> = match &mut node.kind {
         Kind::Function(Function {
             mark: _,
             naming: _,
             header,
             body,
-        }) => vec![header, body],
+        }) => vec![code(header), code(body)],
         Kind::Conditional(Conditional {
             keyword: _,
             then_branch,
             else_part,
-        }) => std::iter::once(then_branch)
-            .chain(else_part.as_mut().map(|part| &mut part.content))
+        }) => std::iter::once(code(then_branch))
+            .chain(
+                else_part
+                    .as_mut()
+                    .map(|part| (Slot::ElsePart, &mut part.content)),
+            )
             .collect(),
         Kind::Ternary(Ternary {
             operator: _,
             then_branch,
             else_branch,
-        }) => vec![then_branch, else_branch],
+        }) => vec![code(then_branch), code(else_branch)],
         Kind::Switch(Switch {
             keyword: _,
             cases: region,
         })
-        | Kind::Neutral(Neutral { parts: region }) => vec![region],
+        | Kind::Neutral(Neutral { parts: region }) => vec![code(region)],
         Kind::Loop(Loop {
             keyword: _,
             body,
             else_clause,
         }) => std::iter::once(body)
             .chain(else_clause.as_mut().map(branch))
+            .map(code)
             .collect(),
         Kind::Try(Try {
             catches,
@@ -159,6 +134,7 @@ fn regions_of_mut(node: &mut Node) -> Vec<&mut Vec<Node>> {
             .iter_mut()
             .map(branch)
             .chain(else_clause.as_mut().map(branch))
+            .map(code)
             .collect(),
         Kind::Grouping(_)
         | Kind::Logical(_)
@@ -166,7 +142,7 @@ fn regions_of_mut(node: &mut Node) -> Vec<&mut Vec<Node>> {
         | Kind::Jump(_)
         | Kind::Call(_) => vec![],
     };
-    regions.push(&mut node.rest);
+    regions.push((plain, &mut node.rest));
     regions
 }
 
@@ -179,7 +155,7 @@ fn branch<P, M>(clause: &mut Branch<P, M>) -> &mut Vec<P> {
 pub fn for_each_region(items: &mut Vec<Node>, visit: &mut impl FnMut(&mut Vec<Node>)) {
     visit(items);
     for node in items.iter_mut() {
-        for inner in regions_of_mut(node) {
+        for (_, inner) in regions_of(node) {
             for_each_region(inner, visit);
         }
     }
