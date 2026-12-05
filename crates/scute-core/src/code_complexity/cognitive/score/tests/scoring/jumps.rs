@@ -6,7 +6,7 @@ use super::super::builder::*;
 use super::super::expect::*;
 
 #[test]
-fn charges_jump_to_a_label_one_fundamental_increment_at_any_depth() {
+fn charges_jump_to_a_label_one_fundamental_increment_and_nothing_for_its_depth() {
     let outline = file([
         function(1, "find").body([loop_(2, "for").body([jump_to_label(3, "continue OUT", "OUT")])]),
     ]);

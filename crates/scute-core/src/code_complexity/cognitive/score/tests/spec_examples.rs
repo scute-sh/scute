@@ -190,14 +190,14 @@ fn scores_the_spec_my_method_2_example_at_2_through_its_lambda() {
 fn scores_my_method_2_under_preprocessor_conditional_at_2_where_the_spec_publishes_4() {
     // The `#if` lies outside every function, so it neither charges the method nor nests its
     // code. The spec counts it as a level of the method and charges its `if` to the method.
-    let outline = file([
-        conditional(1, "#if").then([function(2, "myMethod2").body([block([
+    let outline = file([conditional(1, "#if")
+        .header([code()])
+        .then([function(2, "myMethod2").body([block([
             code(),
             lambda(3)
                 .bound(3, "r")
                 .body([block([if_(4).header([code()])])]),
-        ])])]),
-    ]);
+        ])])])]);
 
     assert_evidence(
         &outline,
@@ -211,7 +211,9 @@ fn scores_my_method_2_under_preprocessor_conditional_at_2_where_the_spec_publish
 
 #[test]
 fn scores_the_spec_cobol_example_reading_an_else_holding_only_an_if_as_else_if() {
-    // COBOL's ELSE has no block of its own.
+    // The spec gives this example without a total, and calls the increments of its else-ifs
+    // structural. COBOL's ELSE has no block of its own, so an ELSE holding only an IF is an
+    // else-if here like anywhere: a hybrid increment, which comes to 5.
     let condition4 = conditional(9, "IF").header([code()]).then([code()]);
     let condition3 = conditional(7, "IF")
         .header([code()])

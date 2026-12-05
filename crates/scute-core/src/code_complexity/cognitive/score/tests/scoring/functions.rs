@@ -76,3 +76,20 @@ fn counts_grouping_inside_a_function_in_that_function_without_a_level_of_its_own
         ],
     );
 }
+
+#[test]
+fn labels_level_of_a_named_nested_function_with_the_word_for_the_function_not_its_name() {
+    // function outer() {
+    //   const go =
+    //     () => { if (x) {} }
+    // }
+    let outline = file([function(1, "outer").body([arrow(3).bound(2, "go").body([if_(3)])])]);
+
+    assert_evidence(
+        &outline,
+        [
+            "3 structural +1 if",
+            "3 nesting +1 if (function body 'arrow')",
+        ],
+    );
+}

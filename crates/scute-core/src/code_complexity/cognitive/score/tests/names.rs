@@ -60,6 +60,18 @@ fn names_later_function_argument_of_a_bound_call_after_the_callee() {
 }
 
 #[test]
+fn prefers_the_bound_name_over_the_name_a_call_result_is_bound_to() {
+    // const Wrapped = memo(
+    //   render = () => …)
+    let outline = file([arrow(2)
+        .bound(2, "render")
+        .passed_to(1, "memo")
+        .result_bound(1, "Wrapped")]);
+
+    assert_scores(&outline, ["render @2: 0"]);
+}
+
+#[test]
 fn prefers_the_declared_name_over_the_call_a_function_is_passed_to() {
     // it('works',
     //   function named() { … })
@@ -110,14 +122,25 @@ fn names_function_passed_to_a_callee_that_is_no_chain_of_names_by_its_label() {
 #[test]
 fn prefixes_reported_name_with_the_named_groupings_around_it_outermost_first() {
     // describe('app', () => {
-    //   it('renders', () => …)
+    //   describe('menu', () => {
+    //     it('renders',
+    //       () => …)
+    //   })
     // })
+    let test = arrow(4).passed_to(3, "it").first_string("renders");
+    let menu = grouping()
+        .passed_to(2, "describe")
+        .first_string("menu")
+        .holds([test]);
     let outline = file([grouping()
         .passed_to(1, "describe")
         .first_string("app")
-        .holds([arrow(2).passed_to(2, "it").first_string("renders")])]);
+        .holds([menu])]);
 
-    assert_scores(&outline, ["describe 'app' > it 'renders' @2: 0"]);
+    assert_scores(
+        &outline,
+        ["describe 'app' > describe 'menu' > it 'renders' @3: 0"],
+    );
 }
 
 #[test]
@@ -169,23 +192,6 @@ fn leaves_groupings_without_a_name_out_of_the_reported_name() {
         .holds([grouping().holds([anonymous(3, "function").bound(3, "bar.myFun")])])]);
 
     assert_scores(&outline, ["Widgets > bar.myFun @3: 0"]);
-}
-
-#[test]
-fn labels_level_of_a_named_nested_function_with_the_word_for_the_function_not_its_name() {
-    // function outer() {
-    //   const go =
-    //     () => { if (x) {} }
-    // }
-    let outline = file([function(1, "outer").body([arrow(3).bound(2, "go").body([if_(3)])])]);
-
-    assert_evidence(
-        &outline,
-        [
-            "3 structural +1 if",
-            "3 nesting +1 if (function body 'arrow')",
-        ],
-    );
 }
 
 #[test]
