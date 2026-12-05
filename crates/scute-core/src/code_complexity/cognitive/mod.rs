@@ -4,7 +4,8 @@
 //! the file's code as elements that say what each piece is (a function, a conditional, a loop,
 //! a logical operator, a call), with the language's own words for display. It never learns
 //! which language wrote the outline, so every language is scored the same way. An outline that
-//! isn't a tree of its own elements is reported, not scored.
+//! isn't a tree of its own elements, or whose call names something other than a function as
+//! what it may make run, is reported, not scored.
 //!
 //! # What's scored
 //!
@@ -53,7 +54,8 @@
 //! nested function is also made by every function around it. A function is on a cycle when its
 //! calls lead back to it, directly or through other functions of the file. It's charged at its
 //! first call, in source order, that leads back to it, and the evidence names a shortest cycle
-//! through that call.
+//! through that call. Between cycles of the same length, the one whose calls come first in
+//! source order wins.
 //!
 //! # Names
 //!
