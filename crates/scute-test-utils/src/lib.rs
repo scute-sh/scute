@@ -118,6 +118,21 @@ pub(crate) enum CheckInput {
     },
 }
 
+/// The path of the `scute` executable Cargo built, wherever Cargo put it.
+/// Hand it to [`Scute::new`] or [`McpTestClient::connect`](mcp::McpTestClient::connect).
+///
+/// It expands to `env!("CARGO_BIN_EXE_scute")` in the calling crate, so it
+/// only compiles in the integration tests of the package that builds scute.
+#[macro_export]
+macro_rules! scute_binary {
+    () => {
+        env!(
+            "CARGO_BIN_EXE_scute",
+            "scute_binary!() only works in the integration tests of the package that builds scute"
+        )
+    };
+}
+
 trait Backend {
     fn run_check(&self, dir: TempDir, working_dir: &Path, input: &CheckInput) -> CheckResult;
     fn list_checks(&self, dir: TempDir) -> ListChecksResult;
@@ -131,33 +146,25 @@ pub struct Scute {
 }
 
 impl Scute {
-    pub fn new(interface: Interface) -> Self {
-        match interface {
-            Interface::Cli => Self::cli(),
-            Interface::CliStdin => Self::cli_stdin(),
-            Interface::Mcp => Self::mcp(),
-        }
-    }
-
-    pub fn cli() -> Self {
+    /// Drives the `scute` executable at `binary` through `interface`.
+    ///
+    /// Integration tests of the package that builds scute pass
+    /// [`scute_binary!()`](crate::scute_binary) as `binary`:
+    ///
+    /// ```no_run
+    /// use scute_test_utils::{Interface, Scute};
+    ///
+    /// let scute = Scute::new("path/to/scute", Interface::Cli);
+    /// ```
+    pub fn new(binary: impl AsRef<Path>, interface: Interface) -> Self {
+        let binary = binary.as_ref().to_path_buf();
+        let backend: Box<dyn Backend> = match interface {
+            Interface::Cli => Box::new(CliBackend::passing_args(binary)),
+            Interface::CliStdin => Box::new(CliBackend::piping_stdin(binary)),
+            Interface::Mcp => Box::new(McpBackend::new(binary)),
+        };
         Self {
-            backend: Box::new(CliBackend { via_stdin: false }),
-            project: TestProject::empty(),
-            cwd: None,
-        }
-    }
-
-    pub fn cli_stdin() -> Self {
-        Self {
-            backend: Box::new(CliBackend { via_stdin: true }),
-            project: TestProject::empty(),
-            cwd: None,
-        }
-    }
-
-    pub fn mcp() -> Self {
-        Self {
-            backend: Box::new(McpBackend),
+            backend,
             project: TestProject::empty(),
             cwd: None,
         }
@@ -171,7 +178,7 @@ impl Scute {
     /// ```no_run
     /// use scute_test_utils::{Interface, PackageManager, Scute};
     ///
-    /// Scute::new(Interface::Cli)
+    /// Scute::new("path/to/scute", Interface::Cli)
     ///     .package_manager(PackageManager::Cargo)
     ///     .dependency("itoa", "=0.4.8")
     ///     .dependency_freshness()
@@ -608,18 +615,20 @@ impl CheckResult {
     }
 }
 
-pub fn target_bin(name: &str) -> std::path::PathBuf {
-    let mut dir = std::env::current_exe().expect("need current_exe for binary lookup");
-    dir.pop();
-    if dir.ends_with("deps") {
-        dir.pop();
-    }
-    dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
-}
+/// A binary path that can't exist, for unit tests that never spawn scute.
+/// Spawning it by mistake fails with `NotFound` instead of quietly running
+/// whatever scute sits on `PATH`.
+#[cfg(test)]
+const MISSING_BINARY: &str = "/scute-is-never-spawned-from-unit-tests";
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// These tests only build the project, so no binary ever gets spawned.
+    fn scute_that_never_runs() -> Scute {
+        Scute::new(MISSING_BINARY, Interface::Cli)
+    }
 
     fn entries(dir: &Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(dir)
@@ -632,7 +641,7 @@ mod tests {
 
     #[test]
     fn project_without_package_manager_holds_only_the_files_added() {
-        let scute = Scute::new(Interface::Cli).source_file("notes.md", "# Notes");
+        let scute = scute_that_never_runs().source_file("notes.md", "# Notes");
 
         let dir = scute.project.build();
 
@@ -642,7 +651,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "pick a package manager")]
     fn dependency_without_package_manager_refuses_to_build() {
-        let scute = Scute::new(Interface::Cli).dependency("itoa", "1.0.0");
+        let scute = scute_that_never_runs().dependency("itoa", "1.0.0");
 
         scute.project.build();
     }
@@ -650,7 +659,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "pick a package manager")]
     fn dev_dependency_without_package_manager_refuses_to_build() {
-        let scute = Scute::new(Interface::Cli).dev_dependency("itoa", "1.0.0");
+        let scute = scute_that_never_runs().dev_dependency("itoa", "1.0.0");
 
         scute.project.build();
     }

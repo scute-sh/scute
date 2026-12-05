@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rmcp::{
     ServiceExt,
@@ -9,21 +9,26 @@ use rmcp::{
 use tempfile::TempDir;
 use tokio::process::Command;
 
-use crate::{
-    Backend, CheckDescription, CheckInput, CheckResult, ExitStatus, ListChecksResult, target_bin,
-};
+use crate::{Backend, CheckDescription, CheckInput, CheckResult, ExitStatus, ListChecksResult};
 
-pub(crate) struct McpBackend;
+pub(crate) struct McpBackend {
+    binary: PathBuf,
+}
 
 impl McpBackend {
+    pub(crate) fn new(binary: PathBuf) -> Self {
+        Self { binary }
+    }
+
     fn call(
+        &self,
         dir: TempDir,
         working_dir: &Path,
         tool_name: &str,
         tool_args: &serde_json::Value,
     ) -> CheckResult {
         let project_dir = working_dir.canonicalize().unwrap();
-        let client = McpTestClient::connect();
+        let client = McpTestClient::connect(&self.binary);
         let mut args = tool_args.clone();
         args["project_root"] = serde_json::json!(project_dir);
         let result = client.call_tool(tool_name, &args);
@@ -55,11 +60,11 @@ impl McpBackend {
 impl Backend for McpBackend {
     fn run_check(&self, dir: TempDir, working_dir: &Path, input: &CheckInput) -> CheckResult {
         let (tool_name, tool_args) = mcp_tool_call(input);
-        Self::call(dir, working_dir, tool_name, &tool_args)
+        self.call(dir, working_dir, tool_name, &tool_args)
     }
 
     fn list_checks(&self, dir: TempDir) -> ListChecksResult {
-        let client = McpTestClient::connect();
+        let client = McpTestClient::connect(&self.binary);
         let checks = client
             .list_tools()
             .iter()
@@ -75,7 +80,7 @@ impl Backend for McpBackend {
 
     fn describe_check(&self, dir: TempDir, name: &str) -> CheckDescription {
         let tool_name = format!("check_{}", name.replace('-', "_"));
-        let text = McpTestClient::connect()
+        let text = McpTestClient::connect(&self.binary)
             .list_tools()
             .into_iter()
             .find(|t| t.name == tool_name)
@@ -97,9 +102,10 @@ pub struct McpTestClient {
 }
 
 impl McpTestClient {
-    /// Starts the server outside any project: it only knows about a project
-    /// through the `project_root` of each tool call.
-    pub fn connect() -> Self {
+    /// Starts the server from the `scute` executable at `binary`, outside any
+    /// project: it only knows about a project through the `project_root` of
+    /// each tool call.
+    pub fn connect(binary: impl AsRef<Path>) -> Self {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -108,7 +114,7 @@ impl McpTestClient {
         let service = rt
             .block_on(async {
                 let transport = TokioChildProcess::new({
-                    let mut cmd = Command::new(target_bin("scute"));
+                    let mut cmd = Command::new(binary.as_ref());
                     cmd.arg("mcp");
                     cmd.current_dir(std::env::temp_dir());
                     cmd

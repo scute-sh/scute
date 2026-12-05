@@ -1,5 +1,5 @@
 mod discovery {
-    use scute_test_utils::{Interface, Scute};
+    use scute_test_utils::{Interface, Scute, scute_binary};
     use test_case::test_case;
 
     use Interface::{Cli, Mcp};
@@ -7,7 +7,7 @@ mod discovery {
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn lists_commit_message_check(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .list_checks()
             .expect_contains("commit-message");
     }
@@ -15,7 +15,7 @@ mod discovery {
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn lists_dependency_freshness_check(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .list_checks()
             .expect_contains("dependency-freshness");
     }
@@ -23,7 +23,7 @@ mod discovery {
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn lists_code_similarity_check(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .list_checks()
             .expect_contains("code-similarity");
     }
@@ -31,7 +31,7 @@ mod discovery {
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn lists_code_complexity_check(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .list_checks()
             .expect_contains("code-complexity");
     }
@@ -43,14 +43,14 @@ mod discovery {
     #[test_case(Cli, "code-similarity")]
     #[test_case(Mcp, "code-similarity")]
     fn names_supported_languages_in_code_check_description(interface: Interface, check: &str) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .describe_check(check)
             .expect_mentions(A_SUPPORTED_LANGUAGE);
     }
 }
 
 mod commit_message {
-    use scute_test_utils::{Interface, Scute};
+    use scute_test_utils::{Interface, Scute, scute_binary};
     use test_case::test_case;
 
     use Interface::{Cli, CliStdin, Mcp};
@@ -59,7 +59,7 @@ mod commit_message {
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn valid_message_passes(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .commit_message("feat: add login")
             .run()
             .expect_pass();
@@ -69,7 +69,7 @@ mod commit_message {
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn invalid_message_fails(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .commit_message("not conventional")
             .run()
             .expect_fail();
@@ -79,7 +79,7 @@ mod commit_message {
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn invalid_message_shows_subject_line_as_target(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .commit_message("not conventional")
             .run()
             .expect_target("not conventional");
@@ -89,7 +89,7 @@ mod commit_message {
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn config_types_override_defaults(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .scute_config(
                 r"
 checks:
@@ -106,7 +106,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn passing_check_omits_evidence(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .commit_message("feat: add login")
             .run()
             .expect_pass()
@@ -115,7 +115,7 @@ checks:
 }
 
 mod dependency_freshness {
-    use scute_test_utils::{Interface, PackageManager::Cargo, Scute, TestProject};
+    use scute_test_utils::{Interface, PackageManager::Cargo, Scute, TestProject, scute_binary};
     use test_case::test_case;
 
     use Interface::{Cli, Mcp};
@@ -123,7 +123,7 @@ mod dependency_freshness {
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn fresh_project_passes(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .package_manager(Cargo)
             .dependency_freshness()
             .run()
@@ -133,7 +133,7 @@ mod dependency_freshness {
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn outdated_deps_fail(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .package_manager(Cargo)
             .dependency("itoa", "=0.4.8")
             .dependency_freshness()
@@ -144,7 +144,7 @@ mod dependency_freshness {
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn nonexistent_path_produces_error(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .dependency_freshness()
             .path("/nonexistent/path")
             .run()
@@ -156,7 +156,7 @@ mod dependency_freshness {
     fn non_cargo_dir_produces_error(interface: Interface) {
         let dir = TestProject::empty().build();
 
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .dependency_freshness()
             .path(dir.path().to_str().unwrap())
             .run()
@@ -166,7 +166,7 @@ mod dependency_freshness {
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn config_thresholds_override_defaults(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .package_manager(Cargo)
             .dependency("itoa", "=0.4.8")
             .scute_config(
@@ -184,8 +184,8 @@ checks:
 
     #[test_case(Cli)]
     #[test_case(Mcp)]
-    fn warn_between_thresholds(interface: Interface) {
-        Scute::new(interface)
+    fn dependency_between_warn_and_fail_thresholds_warns(interface: Interface) {
+        Scute::new(scute_binary!(), interface)
             .package_manager(Cargo)
             .dependency("itoa", "=0.4.8")
             .scute_config(
@@ -204,7 +204,7 @@ checks:
 }
 
 mod code_similarity {
-    use scute_test_utils::{Interface, Scute};
+    use scute_test_utils::{Interface, Scute, scute_binary};
     use test_case::test_case;
 
     use Interface::{Cli, CliStdin, Mcp};
@@ -213,7 +213,7 @@ mod code_similarity {
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn duplicated_code_reports_failure(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("a.rs", "fn foo(x: i32) -> i32 { x + 1 }")
             .source_file("b.rs", "fn bar(y: i32) -> i32 { y + 1 }")
             .scute_config(
@@ -233,7 +233,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn project_without_supported_files_reports_nothing_checked(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("pom.xml", "<project/>")
             .code_similarity()
             .run()
@@ -242,7 +242,7 @@ checks:
 
     #[test_case(Mcp)]
     fn empty_focus_file_list_reports_nothing_checked(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("a.rs", "fn foo(x: i32) -> i32 { x + 1 }")
             .source_file("b.rs", "fn bar(y: i32) -> i32 { y + 1 }")
             .scute_config(
@@ -263,7 +263,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn source_dir_without_supported_files_reports_nothing_checked(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/a.rs", "fn foo(x: i32) -> i32 { x + 1 }")
             .source_file("docs/README.md", "# Docs")
             .code_similarity()
@@ -275,7 +275,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn exclude_patterns_skip_matching_files(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("a.rs", "fn foo(x: i32) -> i32 { x + 1 }")
             .source_file("b.rs", "fn bar(y: i32) -> i32 { y + 1 }")
             .scute_config(
@@ -297,7 +297,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn exclude_patterns_match_from_project_root_when_scanning_a_subdirectory(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/a.rs", "fn foo(x: i32) -> i32 { x + 1 }")
             .source_file("src/b.rs", "fn bar(y: i32) -> i32 { y + 1 }")
             .scute_config(
@@ -320,7 +320,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn nonexistent_source_dir_produces_error(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .code_similarity()
             .source_dir("/nonexistent/path")
             .run()
@@ -331,7 +331,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn focus_file_filters_reported_clones(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("a.rs", "fn foo(x: i32) -> i32 { x + 1 }")
             .source_file("b.rs", "fn bar(y: i32) -> i32 { y + 1 }")
             .source_file("c.rs", "const A: [i32; 5] = [10, 20, 30, 40, 50];")
@@ -357,7 +357,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn reports_only_on_supported_files_in_a_mixed_list(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("a.rs", "fn foo(x: i32) -> i32 { x + 1 }")
             .source_file("b.rs", "fn bar(y: i32) -> i32 { y + 1 }")
             .source_file("pom.xml", "<project/>")
@@ -382,7 +382,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn missing_focus_file_reports_an_error_next_to_the_other_results(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("a.rs", "fn foo(x: i32) -> i32 { x + 1 }")
             .source_file("b.rs", "fn bar(y: i32) -> i32 { y + 1 }")
             .scute_config(
@@ -405,7 +405,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn list_without_supported_files_reports_nothing_checked(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("a.rs", "fn foo(x: i32) -> i32 { x + 1 }")
             .source_file("b.rs", "fn bar(y: i32) -> i32 { y + 1 }")
             .source_file("README.md", "# Hello")
@@ -426,7 +426,7 @@ checks:
 }
 
 mod code_complexity {
-    use scute_test_utils::{Interface, Scute};
+    use scute_test_utils::{Interface, Scute, scute_binary};
     use test_case::test_case;
 
     use Interface::{Cli, CliStdin, Mcp};
@@ -463,7 +463,7 @@ fn process(items: &[i32]) -> i32 {
 ";
 
     fn complex_function_check(interface: Interface) -> scute_test_utils::CheckResult {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .scute_config(
                 r"
 checks:
@@ -481,7 +481,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
-    fn complex_rust_function_gets_flagged(interface: Interface) {
+    fn flags_complex_rust_function(interface: Interface) {
         complex_function_check(interface)
             .expect_warn()
             .expect_target_contains("process");
@@ -500,7 +500,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn simple_rust_function_passes(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/simple.rs", "fn add(a: i32, b: i32) -> i32 { a + b }")
             .code_complexity()
             .run()
@@ -510,7 +510,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn project_without_supported_files_reports_nothing_checked(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("pom.xml", "<project/>")
             .code_complexity()
             .run()
@@ -519,7 +519,7 @@ checks:
 
     #[test_case(Mcp)]
     fn empty_path_list_reports_nothing_checked(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/complex.rs", COMPLEX_SOURCE)
             .code_complexity()
             .paths(&[])
@@ -531,7 +531,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn directory_without_supported_files_reports_nothing_checked(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/complex.rs", COMPLEX_SOURCE)
             .source_file("docs/README.md", "# Docs")
             .code_complexity()
@@ -543,7 +543,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn config_thresholds_override_defaults(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/complex.rs", COMPLEX_SOURCE)
             .scute_config(
                 r"
@@ -562,7 +562,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn exclude_patterns_skip_matching_files(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/complex.rs", COMPLEX_SOURCE)
             .scute_config(
                 r"
@@ -582,7 +582,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn exclude_patterns_match_from_project_root_when_checking_a_directory(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/complex.rs", COMPLEX_SOURCE)
             .scute_config(
                 r"
@@ -603,7 +603,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn exclude_patterns_skip_a_file_given_explicitly(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/complex.rs", COMPLEX_SOURCE)
             .scute_config(
                 r"
@@ -623,8 +623,8 @@ checks:
 
     #[test_case(Cli)]
     #[test_case(Mcp)]
-    fn complex_typescript_function_gets_flagged(interface: Interface) {
-        Scute::new(interface)
+    fn flags_complex_typescript_function(interface: Interface) {
+        Scute::new(scute_binary!(), interface)
             .scute_config(
                 r"
 checks:
@@ -663,7 +663,7 @@ function process(items: number[]): number {
     #[test_case(Mcp)]
     #[ignore = "Java scoring ships once code-complexity scores every Java construct"]
     fn flags_complex_java_method_in_maven_layout(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .scute_config(
                 r"
 checks:
@@ -685,7 +685,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn skips_java_sources_until_java_scoring_ships(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("pom.xml", "<project/>")
             .source_file("src/main/java/shop/OrderService.java", ORDER_SERVICE_JAVA)
             .code_complexity()
@@ -696,7 +696,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn nonexistent_path_reports_an_error_naming_it(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .code_complexity()
             .paths(&["/nonexistent/path"])
             .run()
@@ -708,7 +708,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn missing_path_reports_an_error_next_to_the_other_results(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/complex.rs", COMPLEX_SOURCE)
             .code_complexity()
             .paths(&["src/complex.rs", "src/gone.rs"])
@@ -721,7 +721,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn scores_only_specified_file(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/complex.rs", COMPLEX_SOURCE)
             .source_file("src/simple.rs", "fn add(a: i32, b: i32) -> i32 { a + b }")
             .scute_config(
@@ -742,7 +742,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn reports_only_on_supported_files_in_a_mixed_list(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/complex.rs", COMPLEX_SOURCE)
             .source_file("pom.xml", "<project/>")
             .code_complexity()
@@ -757,7 +757,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn list_without_supported_files_reports_nothing_checked(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/complex.rs", COMPLEX_SOURCE)
             .source_file("README.md", "# Hello")
             .code_complexity()
@@ -770,7 +770,7 @@ checks:
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
     fn scores_a_file_once_when_given_both_directly_and_through_its_directory(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .source_file("src/complex.rs", COMPLEX_SOURCE)
             .code_complexity()
             .paths(&["src", "src/complex.rs"])
@@ -780,7 +780,7 @@ checks:
 }
 
 mod config {
-    use scute_test_utils::{Interface, Scute};
+    use scute_test_utils::{Interface, Scute, scute_binary};
     use test_case::test_case;
 
     use Interface::{Cli, Mcp};
@@ -788,7 +788,7 @@ mod config {
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn malformed_config_produces_error(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .scute_config("not: valid: yaml: [")
             .commit_message("feat: add login")
             .run()
@@ -798,7 +798,7 @@ mod config {
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn empty_config_uses_defaults(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .scute_config("")
             .commit_message("feat: add login")
             .run()
@@ -808,7 +808,7 @@ mod config {
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn invalid_check_config_produces_error(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .scute_config(
                 r"
 checks:
@@ -825,7 +825,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(Mcp)]
     fn picks_up_config_from_parent_directory(interface: Interface) {
-        Scute::new(interface)
+        Scute::new(scute_binary!(), interface)
             .scute_config(
                 r"
 checks:
