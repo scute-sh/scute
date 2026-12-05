@@ -131,33 +131,25 @@ pub struct Scute {
 }
 
 impl Scute {
-    pub fn new(interface: Interface) -> Self {
-        match interface {
-            Interface::Cli => Self::cli(),
-            Interface::CliStdin => Self::cli_stdin(),
-            Interface::Mcp => Self::mcp(),
-        }
-    }
-
-    pub fn cli() -> Self {
+    /// Drives the `scute` executable at `binary` through `interface`.
+    ///
+    /// Only the integration tests of the package that builds the executable
+    /// know where Cargo put it, so they hand it over:
+    ///
+    /// ```ignore
+    /// use scute_test_utils::{Interface, Scute};
+    ///
+    /// let scute = Scute::new(env!("CARGO_BIN_EXE_scute"), Interface::Cli);
+    /// ```
+    pub fn new(binary: impl Into<PathBuf>, interface: Interface) -> Self {
+        let binary = binary.into();
+        let backend: Box<dyn Backend> = match interface {
+            Interface::Cli => Box::new(CliBackend::args(binary)),
+            Interface::CliStdin => Box::new(CliBackend::stdin(binary)),
+            Interface::Mcp => Box::new(McpBackend { binary }),
+        };
         Self {
-            backend: Box::new(CliBackend { via_stdin: false }),
-            project: TestProject::empty(),
-            cwd: None,
-        }
-    }
-
-    pub fn cli_stdin() -> Self {
-        Self {
-            backend: Box::new(CliBackend { via_stdin: true }),
-            project: TestProject::empty(),
-            cwd: None,
-        }
-    }
-
-    pub fn mcp() -> Self {
-        Self {
-            backend: Box::new(McpBackend),
+            backend,
             project: TestProject::empty(),
             cwd: None,
         }
@@ -171,7 +163,8 @@ impl Scute {
     /// ```no_run
     /// use scute_test_utils::{Interface, PackageManager, Scute};
     ///
-    /// Scute::new(Interface::Cli)
+    /// # let scute_binary = "scute";
+    /// Scute::new(scute_binary, Interface::Cli)
     ///     .package_manager(PackageManager::Cargo)
     ///     .dependency("itoa", "=0.4.8")
     ///     .dependency_freshness()
@@ -608,18 +601,14 @@ impl CheckResult {
     }
 }
 
-pub fn target_bin(name: &str) -> std::path::PathBuf {
-    let mut dir = std::env::current_exe().expect("need current_exe for binary lookup");
-    dir.pop();
-    if dir.ends_with("deps") {
-        dir.pop();
-    }
-    dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// These tests only build the project, so no binary ever gets spawned.
+    fn scute_that_never_runs() -> Scute {
+        Scute::new("scute", Interface::Cli)
+    }
 
     fn entries(dir: &Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(dir)
@@ -632,7 +621,7 @@ mod tests {
 
     #[test]
     fn project_without_package_manager_holds_only_the_files_added() {
-        let scute = Scute::new(Interface::Cli).source_file("notes.md", "# Notes");
+        let scute = scute_that_never_runs().source_file("notes.md", "# Notes");
 
         let dir = scute.project.build();
 
@@ -642,7 +631,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "pick a package manager")]
     fn dependency_without_package_manager_refuses_to_build() {
-        let scute = Scute::new(Interface::Cli).dependency("itoa", "1.0.0");
+        let scute = scute_that_never_runs().dependency("itoa", "1.0.0");
 
         scute.project.build();
     }
@@ -650,7 +639,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "pick a package manager")]
     fn dev_dependency_without_package_manager_refuses_to_build() {
-        let scute = Scute::new(Interface::Cli).dev_dependency("itoa", "1.0.0");
+        let scute = scute_that_never_runs().dev_dependency("itoa", "1.0.0");
 
         scute.project.build();
     }

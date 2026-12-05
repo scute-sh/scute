@@ -1,9 +1,14 @@
 use scute_test_utils::mcp::McpTestClient;
 use test_case::test_case;
 
+/// Starts an MCP server from the `scute` binary Cargo built for these tests.
+fn connect_to_scute() -> McpTestClient {
+    McpTestClient::connect(env!("CARGO_BIN_EXE_scute"))
+}
+
 #[test]
 fn tool_result_includes_content_text_fallback() {
-    let client = McpTestClient::connect();
+    let client = connect_to_scute();
     let result = client.call_tool(
         "check_commit_message",
         &serde_json::json!({
@@ -27,7 +32,7 @@ fn tool_result_includes_content_text_fallback() {
 #[test_case("check_code_similarity")]
 #[test_case("check_dependency_freshness")]
 fn tool_requires_project_root(tool_name: &str) {
-    let client = McpTestClient::connect();
+    let client = connect_to_scute();
 
     let tools = client.list_tools();
 
@@ -42,7 +47,7 @@ fn tool_requires_project_root(tool_name: &str) {
 #[test_case("check_commit_message")]
 #[test_case("check_dependency_freshness")]
 fn tool_declares_output_schema(tool_name: &str) {
-    let client = McpTestClient::connect();
+    let client = connect_to_scute();
     let tools = client.list_tools();
 
     let tool = tools
@@ -70,7 +75,7 @@ fn tool_declares_output_schema(tool_name: &str) {
 #[test_case("relative/project"; "relative path")]
 #[test_case("/scute/does/not/exist"; "missing directory")]
 fn rejects_unusable_project_root(project_root: &str) {
-    let client = McpTestClient::connect();
+    let client = connect_to_scute();
 
     let result = client.call_tool(
         "check_commit_message",
