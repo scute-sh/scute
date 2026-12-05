@@ -1,5 +1,7 @@
 //! Which functions are scored, and what code outside every function costs.
 
+use test_case::test_case;
+
 use super::super::builder::*;
 use super::super::expect::*;
 
@@ -10,9 +12,11 @@ fn reports_function_without_code_at_zero_under_its_declared_name() {
     assert_scores(&outline, ["walk @3: 0"]);
 }
 
-#[test]
-fn charges_nobody_for_conditional_outside_every_function() {
-    let outline = file([if_(1), function(2, "trace")]);
+#[test_case(if_(1) ; "a conditional")]
+#[test_case(pair(or(1)) ; "a run of logical operators")]
+#[test_case(jump_to_label(1, "continue OUT", "OUT") ; "a jump to a label")]
+fn charges_nobody_for_code_outside_every_function(code: Node) {
+    let outline = file([code, function(2, "trace")]);
 
     assert_scores(&outline, ["trace @2: 0"]);
 }
@@ -21,7 +25,10 @@ fn charges_nobody_for_conditional_outside_every_function() {
 fn adds_no_level_for_conditional_outside_every_function() {
     // #if DEBUG
     //   function trace() { if (verbose) … }
-    let outline = file([if_(1).then([function(2, "trace").body([if_(3)])])]);
+    let condition = code();
+    let outline = file([if_(1)
+        .header([condition])
+        .then([function(2, "trace").body([if_(3)])])]);
 
     assert_evidence(&outline, ["3 structural +1 if"]);
 }
@@ -39,7 +46,8 @@ fn scores_each_function_of_a_grouping_outside_every_function_on_its_own() {
 #[test]
 fn charges_nobody_for_the_code_of_a_grouping_outside_every_function() {
     // class Config { mode = debug ? 'verbose' : 'quiet'; load() {} }
-    let outline = file([grouping().holds([ternary(2), function(3, "load")])]);
+    let config = named_grouping(1, "Config").holds([ternary(2), function(3, "load")]);
+    let outline = file([config]);
 
-    assert_scores(&outline, ["load @3: 0"]);
+    assert_scores(&outline, ["Config > load @3: 0"]);
 }

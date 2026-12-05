@@ -1,5 +1,7 @@
 //! Recursion: which calls link, which functions are on a cycle, and what each is charged.
 
+use test_case::test_case;
+
 use super::super::builder::*;
 use super::super::expect::*;
 
@@ -11,21 +13,49 @@ fn charges_recursive_function_once_at_its_first_call_that_closes_the_cycle() {
 }
 
 #[test]
-fn charges_each_function_of_an_indirect_cycle_once() {
+fn charges_each_function_of_a_three_way_cycle_once() {
     let outline = file([
-        function(1, "isEven").calling([(2, "isOdd")]),
-        function(4, "isOdd").calling([(5, "isEven")]),
+        function(1, "a").calling([(2, "b")]),
+        function(4, "b").calling([(5, "c")]),
+        function(7, "c").calling([(8, "a")]),
     ]);
 
     assert_function_evidence(
         &outline,
-        "isEven",
-        ["2 fundamental +1 isOdd(…) (isEven @1 → isOdd @4 → isEven @1)"],
+        "a",
+        ["2 fundamental +1 b(…) (a @1 → b @4 → c @7 → a @1)"],
     );
     assert_function_evidence(
         &outline,
-        "isOdd",
-        ["5 fundamental +1 isEven(…) (isOdd @4 → isEven @1 → isOdd @4)"],
+        "b",
+        ["5 fundamental +1 c(…) (b @4 → c @7 → a @1 → b @4)"],
+    );
+    assert_function_evidence(
+        &outline,
+        "c",
+        ["8 fundamental +1 a(…) (c @7 → a @1 → b @4 → c @7)"],
+    );
+}
+
+#[test]
+fn links_calls_written_as_operands_of_a_logical_expression() {
+    // function isEven(n) { return n == 0 || isOdd(n - 1); }
+    // function isOdd(n) { return n != 0 && isEven(n - 1); }
+    let is_odd = call((2, 17), "isOdd(…)").candidates(["isOdd"]);
+    let is_even = call((5, 17), "isEven(…)").candidates(["isEven"]);
+    let outline = file([
+        function(1, "isEven").body([logical([or((2, 14))], [code(), is_odd])]),
+        function(4, "isOdd").body([logical([and((5, 14))], [code(), is_even])]),
+    ]);
+
+    assert_scores(&outline, ["isEven @1: 2", "isOdd @4: 2"]);
+    assert_function_evidence(
+        &outline,
+        "isEven",
+        [
+            "2 fundamental +1 || (disjunction)",
+            "2 fundamental +1 isOdd(…) (isEven @1 → isOdd @4 → isEven @1)",
+        ],
     );
 }
 
@@ -92,6 +122,19 @@ fn names_functions_of_a_cycle_by_their_own_names_without_their_groupings() {
     );
 }
 
+#[test_case(|f: Node, call| f.header([call]) ; "its plain header, such as a default value")]
+#[test_case(|f: Node, call| f.claimed_header([call]) ; "the header it claims, such as a decorator")]
+fn makes_a_call_in_a_functions_header_a_call_of_that_function(header: fn(Node, Node) -> Node) {
+    // function walk(depth = walk(0)) {}
+    let walk = header(
+        function(1, "walk"),
+        call((1, 23), "walk(…)").candidates(["walk"]),
+    );
+    let outline = file([walk]);
+
+    assert_evidence(&outline, ["1 fundamental +1 walk(…) (walk @1 → walk @1)"]);
+}
+
 #[test]
 fn makes_a_call_inside_a_nested_function_a_call_of_every_function_enclosing_it() {
     let outline = file([function(1, "walk").body([lambda(2).calling([(2, "walk")])])]);
@@ -112,14 +155,17 @@ fn charges_cycle_of_a_nested_function_to_its_scored_function() {
 #[test]
 fn charges_a_scored_function_for_each_of_its_functions_on_a_cycle() {
     // function outer() { const go = () => { go(); outer(); }; }
-    let go = lambda(2).key("go").calling([(3, "go"), (4, "outer")]);
+    let go = lambda(2)
+        .bound(2, "go")
+        .key("go")
+        .calling([(3, "go"), (4, "outer")]);
     let outline = file([function(1, "outer").body([go])]);
 
     assert_evidence(
         &outline,
         [
-            "3 fundamental +1 go(…) (lambda @2 → lambda @2)",
-            "3 fundamental +1 go(…) (outer @1 → lambda @2 → outer @1)",
+            "3 fundamental +1 go(…) (go @2 → go @2)",
+            "3 fundamental +1 go(…) (outer @1 → go @2 → outer @1)",
         ],
     );
 }
@@ -142,11 +188,11 @@ fn links_no_call_that_has_several_candidates() {
 }
 
 #[test]
-fn links_no_call_without_candidates() {
-    // isOdd is in another file: the call names no function of this one.
-    let outline = file([function(1, "isEven").body([call(2, "isOdd(…)")])]);
+fn links_no_call_without_candidates_even_one_spelling_the_callers_name() {
+    // function render() { this.child.render(); }: the language finds no candidate for it.
+    let outline = file([function(1, "render").body([call(2, "render(…)")])]);
 
-    assert_scores(&outline, ["isEven @1: 0"]);
+    assert_scores(&outline, ["render @1: 0"]);
 }
 
 #[test]
