@@ -7,31 +7,31 @@ use super::names::FunctionNames;
 use super::walk::{CallMade, Entry, Walked};
 use crate::code_complexity::cognitive::outline::FunctionId;
 
-/// One fundamental entry for each function on a cycle, at its first call that leads back to
-/// it, owned by its scored function.
+/// One entry for each function on a cycle, at its first call that leads back to it, owned by
+/// its scored function.
 pub fn entries(walked: &Walked, names: &FunctionNames) -> Vec<Entry> {
-    let mut calls: Vec<&CallMade> = walked.calls.iter().collect();
-    calls.sort_by_key(|call| call.mark.at.byte);
+    let calls = CallsMade::by_function(&walked.calls);
     let graph = Graph::new(&calls);
     let components = graph.components();
     let same_component = |a: FunctionId, b: FunctionId| components[&a] == components[&b];
-    graph
-        .nodes
+    calls
+        .functions
         .iter()
         .filter_map(|&f| {
-            let call = calls
+            let back = calls
+                .of(f)
                 .iter()
-                .find(|call| call.by.contains(&f) && same_component(call.target, f))?;
-            let path = graph.shortest_path(call.target, f, |g| same_component(g, f));
+                .find(|call| same_component(call.target, f))?;
+            let path = graph.shortest_path(back.target, f, |g| same_component(g, f));
             let cycle = std::iter::once(f).chain(path);
             Some(Entry {
                 owner: walked.owners[&f],
-                at: call.mark.at,
+                at: back.mark.at,
                 evidence: Evidence {
                     rule: Rule::R12,
-                    line: call.mark.at.line,
+                    line: back.mark.at.line,
                     amount: 1,
-                    label: call.mark.label.clone(),
+                    label: back.mark.label.clone(),
                     detail: Detail::Recursion(cycle.map(|g| reference(g, names)).collect()),
                 },
             })
@@ -39,6 +39,43 @@ pub fn entries(walked: &Walked, names: &FunctionNames) -> Vec<Entry> {
         .collect()
 }
 
+/// Each function's calls, in source order. A call is made by every function enclosing it.
+/// A function is on a cycle exactly when one of its calls leads back to it: when the call's
+/// target shares its component.
+struct CallsMade<'w> {
+    /// The functions that make calls, in the order of their first call.
+    functions: Vec<FunctionId>,
+    made: HashMap<FunctionId, Vec<&'w CallMade>>,
+}
+
+impl<'w> CallsMade<'w> {
+    fn by_function(calls: &'w [CallMade]) -> Self {
+        let mut in_order: Vec<&CallMade> = calls.iter().collect();
+        in_order.sort_by_key(|call| call.mark.at.byte);
+        let mut by_function = Self {
+            functions: vec![],
+            made: HashMap::new(),
+        };
+        for call in in_order {
+            for &f in &call.by {
+                by_function.add(f, call);
+            }
+        }
+        by_function
+    }
+
+    fn add(&mut self, f: FunctionId, call: &'w CallMade) {
+        let made = self.made.entry(f).or_default();
+        if made.is_empty() {
+            self.functions.push(f);
+        }
+        made.push(call);
+    }
+
+    fn of(&self, f: FunctionId) -> &[&'w CallMade] {
+        &self.made[&f]
+    }
+}
 fn reference(f: FunctionId, names: &FunctionNames) -> FunctionRef {
     FunctionRef {
         name: names.own(f).to_owned(),
@@ -55,12 +92,11 @@ struct Graph {
 }
 
 impl Graph {
-    /// D12: a call is made by every function enclosing it.
-    fn new(calls: &[&CallMade]) -> Self {
+    fn new(calls: &CallsMade) -> Self {
         let mut graph = Self::default();
-        for call in calls {
-            for &by in &call.by {
-                graph.link(by, call.target);
+        for &f in &calls.functions {
+            for call in calls.of(f) {
+                graph.link(f, call.target);
             }
         }
         graph
@@ -159,7 +195,10 @@ impl Graph {
     ) -> Vec<FunctionId> {
         let mut parents = HashMap::new();
         let mut queue = VecDeque::from([from]);
-        while let Some(f) = queue.pop_front().filter(|&f| f != to) {
+        while let Some(f) = queue.pop_front() {
+            if f == to {
+                break;
+            }
             let unseen: Vec<FunctionId> = self
                 .successors(f)
                 .iter()
