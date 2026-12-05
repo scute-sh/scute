@@ -4,11 +4,12 @@
 
 use std::collections::HashMap;
 
+use super::writer::Writer;
 use crate::code_complexity::cognitive::kind::{
     Call, Catch, Conditional, Connective, ElseClause, ElsePart, Function, Grouping, Jump, Kind,
     Logical, Loop, Naming, Neutral, Operator, PassedTo, Switch, Target, Ternary, Try,
 };
-use crate::code_complexity::cognitive::outline::{Element, ElementId, Mark, Outline, Position};
+use crate::code_complexity::cognitive::outline::{ElementId, Mark, Outline, Position};
 
 #[derive(Debug, Clone)]
 pub struct Node {
@@ -20,7 +21,7 @@ pub struct Node {
 }
 
 /// How many columns a line holds. Marks sort by line, then column.
-pub const COLUMNS_PER_LINE: u32 = 1_000;
+pub const COLUMNS_PER_LINE: u32 = 1_000_000;
 
 /// Where a mark is written: a line, or a line and a column when several marks share a line.
 #[derive(Debug, Clone, Copy)]
@@ -43,16 +44,21 @@ impl From<(u32, u32)> for At {
 
 pub fn mark(at: impl Into<At>, label: &str) -> Mark {
     let At { line, column } = at.into();
+    Mark {
+        at: position(line, column),
+        label: label.to_owned().into(),
+    }
+}
+
+/// Where `column` of `line` sits in the source.
+pub fn position(line: u32, column: u32) -> Position {
     assert!(
         column < COLUMNS_PER_LINE,
         "column {column} past the end of a line"
     );
-    Mark {
-        at: Position {
-            byte: line as usize * COLUMNS_PER_LINE as usize + column as usize,
-            line,
-        },
-        label: label.to_owned().into(),
+    Position {
+        byte: line as usize * COLUMNS_PER_LINE as usize + column as usize,
+        line,
     }
 }
 
@@ -94,16 +100,20 @@ pub fn neutral_claiming(parts: impl IntoIterator<Item = Node>) -> Node {
 
 /// A function declared `name`, keyed by its name.
 pub fn function(at: impl Into<At> + Copy, name: &str) -> Node {
-    node(Kind::Function(Function {
+    node(declared(at, name, vec![])).key(name)
+}
+
+/// A function declared `name`, whose body is `body`, whatever its parts are.
+pub fn declared<P, R>(at: impl Into<At> + Copy, name: &str, body: Vec<P>) -> Kind<P, R, Mark> {
+    Kind::Function(Function {
         mark: mark(at, "function"),
         naming: Naming {
             declared: Some(mark(at, name)),
             ..Naming::default()
         },
         header: vec![],
-        body: vec![],
-    }))
-    .key(name)
+        body,
+    })
 }
 
 /// A function with no declared name, labelled `lambda`.
@@ -553,21 +563,16 @@ pub fn file(items: impl IntoIterator<Item = Node>) -> Outline {
     let mut flattening = Flattening::default();
     let root = flattening.add(block(items));
     let functions = flattening.functions;
-    let elements = flattening
-        .elements
-        .into_iter()
-        .map(|(kind, rest)| Element {
-            kind: kind.map_references(|key| resolve(&functions, &key)),
-            rest,
-        })
-        .collect();
-    Outline { elements, root }
+    flattening
+        .written
+        .map_references(|key| resolve(&functions, &key))
+        .outline(root)
 }
 
 /// Elements with their candidates still named by key, children first.
 #[derive(Default)]
 struct Flattening {
-    elements: Vec<(Kind<ElementId, String, Mark>, Vec<ElementId>)>,
+    written: Writer<String>,
     functions: HashMap<String, Vec<ElementId>>,
 }
 
@@ -575,8 +580,7 @@ impl Flattening {
     fn add(&mut self, node: Node) -> ElementId {
         let kind = node.kind.map_parts(|part| self.add(part));
         let rest = node.rest.into_iter().map(|part| self.add(part)).collect();
-        self.elements.push((kind, rest));
-        let id = ElementId::new(self.elements.len() - 1);
+        let id = self.written.push_with_rest(kind, rest);
         if let Some(key) = node.key {
             self.functions.entry(key).or_default().push(id);
         }

@@ -1,12 +1,11 @@
 //! Outlines far deeper than handwritten code goes, as generated code writes them. Each outline is
 //! built element by element, so nothing but the scorer runs deep, on a test thread's stack.
 
-use super::builder::mark;
+use super::builder::{and, mark, or};
 use super::expect::{assert_scores, scored};
 use super::writer::Writer;
 use crate::code_complexity::cognitive::kind::{
-    Call, Conditional, Connective, ElsePart, Function, Grouping, Kind, Logical, Naming, Neutral,
-    Operator, Ternary,
+    Call, Conditional, ElsePart, Function, Grouping, Kind, Logical, Naming, Neutral, Ternary,
 };
 use crate::code_complexity::cognitive::outline::ElementId;
 use crate::code_complexity::cognitive::score::ReportedName;
@@ -39,16 +38,8 @@ fn scores_expression_of_a_hundred_thousand_operators() {
     let mut outline = Writer::default();
     let mut expression = outline.plain();
     for line in 2..DEPTH + 2 {
-        let connective = if line % 2 == 0 {
-            Connective::Conjunction
-        } else {
-            Connective::Disjunction
-        };
+        let operator = if line % 2 == 0 { and(line) } else { or(line) };
         let operand = outline.plain();
-        let operator = Operator {
-            mark: mark(line, "op"),
-            connective,
-        };
         expression = outline.push_with_rest(
             Kind::Logical(Logical {
                 operators: vec![operator],
@@ -66,7 +57,7 @@ fn scores_conditional_under_a_hundred_thousand_nested_blocks_at_depth_zero() {
     let mut outline = Writer::default();
     let mut code = outline.conditional(DEPTH + 2);
     for _ in 0..DEPTH {
-        code = outline.push_with_rest(Kind::Neutral(Neutral { parts: vec![] }), vec![code]);
+        code = outline.block(vec![code]);
     }
     let outline = outline.function_holding(vec![code]);
 

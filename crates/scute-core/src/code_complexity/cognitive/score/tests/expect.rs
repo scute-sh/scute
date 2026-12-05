@@ -1,4 +1,4 @@
-//! Assertions on scores. Evidence is written one entry per string, `line kind +amount label`,
+//! Assertions on scores. Evidence is written one entry per string, `line type +amount label`,
 //! then what the entry counts in parentheses: its levels, its connective, its target or its
 //! cycle.
 
