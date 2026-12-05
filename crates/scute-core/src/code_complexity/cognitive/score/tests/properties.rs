@@ -107,7 +107,7 @@ proptest! {
         let mut grouped = items.clone();
 
         let k = k.expect("a top-level function");
-        let around = if named { named_grouping("Around", 1) } else { grouping() };
+        let around = if named { named_grouping(1, "Around") } else { grouping() };
         grouped[k] = around.holds([grouped[k].clone()]);
 
         prop_assert_eq!(unnamed(&scored(&file(grouped))), unnamed(&scored(&file(items))));
@@ -252,9 +252,9 @@ struct TopLevel {
 
 impl TopLevel {
     fn keyed(self, key: &str) -> Node {
-        let function = function(key, self.line).header(self.header).body(self.body);
+        let function = function(self.line, key).header(self.header).body(self.body);
         if self.grouped {
-            named_grouping("Group", self.line).holds([function])
+            named_grouping(self.line, "Group").holds([function])
         } else {
             function
         }
@@ -488,7 +488,7 @@ fn change_one(
     change: impl FnOnce(&mut Node),
 ) -> Option<Vec<Node>> {
     let mut changed = items.to_vec();
-    let places = elements(&mut changed, keep);
+    let places = elements(&changed, keep);
     if places.is_empty() {
         return None;
     }

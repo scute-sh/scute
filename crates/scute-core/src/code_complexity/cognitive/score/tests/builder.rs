@@ -93,7 +93,7 @@ pub fn neutral_claiming(parts: impl IntoIterator<Item = Node>) -> Node {
 }
 
 /// A function declared `name`, keyed by its name.
-pub fn function(name: &str, at: impl Into<At> + Copy) -> Node {
+pub fn function(at: impl Into<At> + Copy, name: &str) -> Node {
     node(Kind::Function(Function {
         mark: mark(at, "function"),
         naming: Naming {
@@ -127,7 +127,7 @@ pub fn anonymous(at: impl Into<At>, label: &str) -> Node {
 }
 
 /// A grouping declared `name`: a class, a module, a namespace.
-pub fn named_grouping(name: &str, at: impl Into<At>) -> Node {
+pub fn named_grouping(at: impl Into<At>, name: &str) -> Node {
     node(Kind::Grouping(Grouping {
         naming: Naming {
             declared: Some(mark(at, name)),

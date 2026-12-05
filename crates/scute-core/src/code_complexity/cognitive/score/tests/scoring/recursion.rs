@@ -5,7 +5,7 @@ use super::super::expect::*;
 
 #[test]
 fn charges_recursive_function_once_at_its_first_call_that_closes_the_cycle() {
-    let outline = file([function("fib", 1).calling([(2, "fib"), (3, "fib")])]);
+    let outline = file([function(1, "fib").calling([(2, "fib"), (3, "fib")])]);
 
     assert_evidence(&outline, ["2 fundamental +1 fib(…) (fib @1 → fib @1)"]);
 }
@@ -13,8 +13,8 @@ fn charges_recursive_function_once_at_its_first_call_that_closes_the_cycle() {
 #[test]
 fn charges_each_function_of_an_indirect_cycle_once() {
     let outline = file([
-        function("isEven", 1).calling([(2, "isOdd")]),
-        function("isOdd", 4).calling([(5, "isEven")]),
+        function(1, "isEven").calling([(2, "isOdd")]),
+        function(4, "isOdd").calling([(5, "isEven")]),
     ]);
 
     assert_function_evidence(
@@ -32,8 +32,8 @@ fn charges_each_function_of_an_indirect_cycle_once() {
 #[test]
 fn charges_function_on_several_cycles_once() {
     let outline = file([
-        function("a", 1).calling([(2, "a"), (3, "b")]),
-        function("b", 5).calling([(6, "a")]),
+        function(1, "a").calling([(2, "a"), (3, "b")]),
+        function(5, "b").calling([(6, "a")]),
     ]);
 
     assert_function_evidence(&outline, "a", ["2 fundamental +1 a(…) (a @1 → a @1)"]);
@@ -42,8 +42,8 @@ fn charges_function_on_several_cycles_once() {
 #[test]
 fn charges_recursion_at_the_first_call_that_leads_back_not_the_first_call() {
     let outline = file([
-        function("f", 1).calling([(2, "helper"), (3, "f")]),
-        function("helper", 5),
+        function(1, "f").calling([(2, "helper"), (3, "f")]),
+        function(5, "helper"),
     ]);
 
     assert_function_evidence(&outline, "f", ["3 fundamental +1 f(…) (f @1 → f @1)"]);
@@ -52,9 +52,9 @@ fn charges_recursion_at_the_first_call_that_leads_back_not_the_first_call() {
 #[test]
 fn names_the_shortest_way_back_through_the_first_call_that_leads_back() {
     let outline = file([
-        function("a", 1).calling([(2, "b")]),
-        function("b", 4).calling([(5, "c"), (6, "a")]),
-        function("c", 8).calling([(9, "a")]),
+        function(1, "a").calling([(2, "b")]),
+        function(4, "b").calling([(5, "c"), (6, "a")]),
+        function(8, "c").calling([(9, "a")]),
     ]);
 
     assert_function_evidence(
@@ -67,10 +67,10 @@ fn names_the_shortest_way_back_through_the_first_call_that_leads_back() {
 #[test]
 fn breaks_a_tie_between_equally_short_ways_back_by_source_order() {
     let outline = file([
-        function("a", 1).calling([(2, "b")]),
-        function("b", 4).calling([(5, "c"), (6, "d")]),
-        function("c", 8).calling([(9, "a")]),
-        function("d", 11).calling([(12, "a")]),
+        function(1, "a").calling([(2, "b")]),
+        function(4, "b").calling([(5, "c"), (6, "d")]),
+        function(8, "c").calling([(9, "a")]),
+        function(11, "d").calling([(12, "a")]),
     ]);
 
     assert_function_evidence(
@@ -83,7 +83,7 @@ fn breaks_a_tie_between_equally_short_ways_back_by_source_order() {
 #[test]
 fn names_functions_of_a_cycle_by_their_own_names_without_their_groupings() {
     let outline =
-        file([named_grouping("Cart", 1).holds([function("total", 2).calling([(3, "total")])])]);
+        file([named_grouping(1, "Cart").holds([function(2, "total").calling([(3, "total")])])]);
 
     assert_function_evidence(
         &outline,
@@ -94,15 +94,15 @@ fn names_functions_of_a_cycle_by_their_own_names_without_their_groupings() {
 
 #[test]
 fn makes_a_call_inside_a_nested_function_a_call_of_every_function_enclosing_it() {
-    let outline = file([function("walk", 1).body([lambda(2).calling([(2, "walk")])])]);
+    let outline = file([function(1, "walk").body([lambda(2).calling([(2, "walk")])])]);
 
     assert_evidence(&outline, ["2 fundamental +1 walk(…) (walk @1 → walk @1)"]);
 }
 
 #[test]
 fn charges_cycle_of_a_nested_function_to_its_scored_function() {
-    let outline = file([function("outer", 1).body([
-        function("go", 2).calling([(2, "go")]),
+    let outline = file([function(1, "outer").body([
+        function(2, "go").calling([(2, "go")]),
         call(3, "go(…)").candidates(["go"]),
     ])]);
 
@@ -113,7 +113,7 @@ fn charges_cycle_of_a_nested_function_to_its_scored_function() {
 fn charges_a_scored_function_for_each_of_its_functions_on_a_cycle() {
     // function outer() { const go = () => { go(); outer(); }; }
     let go = lambda(2).key("go").calling([(3, "go"), (4, "outer")]);
-    let outline = file([function("outer", 1).body([go])]);
+    let outline = file([function(1, "outer").body([go])]);
 
     assert_evidence(
         &outline,
@@ -126,7 +126,7 @@ fn charges_a_scored_function_for_each_of_its_functions_on_a_cycle() {
 
 #[test]
 fn links_call_that_lists_its_only_candidate_twice() {
-    let outline = file([function("fib", 1).body([call(2, "fib(…)").candidates(["fib", "fib"])])]);
+    let outline = file([function(1, "fib").body([call(2, "fib(…)").candidates(["fib", "fib"])])]);
 
     assert_evidence(&outline, ["2 fundamental +1 fib(…) (fib @1 → fib @1)"]);
 }
@@ -134,8 +134,8 @@ fn links_call_that_lists_its_only_candidate_twice() {
 #[test]
 fn links_no_call_that_has_several_candidates() {
     let outline = file([
-        function("append", 1).body([call(1, "append(…)").candidates(["append", "append2"])]),
-        function("append", 2).key("append2"),
+        function(1, "append").body([call(1, "append(…)").candidates(["append", "append2"])]),
+        function(2, "append").key("append2"),
     ]);
 
     assert_scores(&outline, ["append @1: 0", "append @2: 0"]);
@@ -144,14 +144,14 @@ fn links_no_call_that_has_several_candidates() {
 #[test]
 fn links_no_call_without_candidates() {
     // isOdd is in another file: the call names no function of this one.
-    let outline = file([function("isEven", 1).body([call(2, "isOdd(…)")])]);
+    let outline = file([function(1, "isEven").body([call(2, "isOdd(…)")])]);
 
     assert_scores(&outline, ["isEven @1: 0"]);
 }
 
 #[test]
 fn links_no_call_made_outside_every_function() {
-    let outline = file([function("main", 1), call(3, "main(…)").candidates(["main"])]);
+    let outline = file([function(1, "main"), call(3, "main(…)").candidates(["main"])]);
 
     assert_scores(&outline, ["main @1: 0"]);
 }

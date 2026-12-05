@@ -13,7 +13,7 @@ use super::expect::*;
 #[test]
 fn scores_the_spec_sum_of_primes_example_at_7() {
     // The `OUT:` label is neutral code.
-    let outline = file([function("sumOfPrimes", 1).body([
+    let outline = file([function(1, "sumOfPrimes").body([
         code(),
         block([loop_(3, "for").header([code()]).body([block([
             loop_(4, "for").header([code()]).body([block([if_(5)
@@ -42,7 +42,7 @@ fn scores_the_spec_sum_of_primes_example_at_7() {
 fn scores_the_spec_get_words_example_at_1() {
     let case = || block([jump_without_target()]);
     let outline = file([
-        function("getWords", 1).body([switch(2).header([code()]).cases([
+        function(1, "getWords").body([switch(2).header([code()]).cases([
             case(),
             case(),
             case(),
@@ -58,8 +58,8 @@ fn scores_the_spec_get_words_example_at_1() {
 fn scores_the_spec_null_check_at_1_and_its_null_safe_form_at_0() {
     // Each snippet is the body of a function.
     let outline = file([
-        function("longhand", 1).body([code(), if_(2).header([code()]).then([block([code()])])]),
-        function("shorthand", 1).body([block([code(), block([code()])])]),
+        function(1, "longhand").body([code(), if_(2).header([code()]).then([block([code()])])]),
+        function(1, "shorthand").body([block([code(), block([code()])])]),
     ]);
 
     assert_function_evidence(&outline, "longhand", ["2 structural +1 if"]);
@@ -92,7 +92,7 @@ fn scores_the_spec_null_check_at_1_and_its_null_safe_form_at_0() {
     ] ; "disjunctions around a conjunction"
 )]
 fn scores_the_spec_operator_pairs_one_per_run(expression: Node, expected: &[&str]) {
-    let outline = file([function("f", 1).body([expression])]);
+    let outline = file([function(1, "f").body([expression])]);
 
     assert_eq!(function_evidence(&outline, "f"), expected);
 }
@@ -109,7 +109,7 @@ fn scores_the_spec_mixed_operators_example_one_run_per_line() {
         [or((3, 9))],
         [logical([or(3)], [a_and_b_and_c, code()]), e_and_f],
     );
-    let outline = file([function("f", 1).body([if_(1).header([condition])])]);
+    let outline = file([function(1, "f").body([if_(1).header([condition])])]);
 
     assert_evidence(
         &outline,
@@ -127,7 +127,7 @@ fn scores_the_spec_negation_example_as_one_operand_with_runs_of_its_own() {
     // if (a && !(b && c))
     let negated = block([parens(logical([and(3)], [code(), code()]))]);
     let outline =
-        file([function("f", 1).body([if_(1).header([logical([and(2)], [code(), negated])])])]);
+        file([function(1, "f").body([if_(1).header([logical([and(2)], [code(), negated])])])]);
 
     assert_evidence(
         &outline,
@@ -149,7 +149,7 @@ fn scores_the_spec_my_method_example_at_9() {
             .body([block([])])])])])])]);
     let caught = block([if_(9).header([code()]).then([block([])])]);
     let outline =
-        file([function("myMethod", 1).body([try_([protected, code()]).catch(8, [caught])])]);
+        file([function(1, "myMethod").body([try_([protected, code()]).catch(8, [caught])])]);
 
     assert_evidence(
         &outline,
@@ -169,7 +169,7 @@ fn scores_the_spec_my_method_example_at_9() {
 
 #[test]
 fn scores_the_spec_my_method_2_example_at_2_through_its_lambda() {
-    let outline = file([function("myMethod2", 1).body([block([
+    let outline = file([function(1, "myMethod2").body([block([
         code(),
         lambda(2)
             .bound(2, "r")
@@ -191,7 +191,7 @@ fn scores_my_method_2_under_preprocessor_conditional_at_2_where_the_spec_publish
     // The `#if` lies outside every function, so it neither charges the method nor nests its
     // code. The spec counts it as a level of the method and charges its `if` to the method.
     let outline = file([
-        conditional(1, "#if").then([function("myMethod2", 2).body([block([
+        conditional(1, "#if").then([function(2, "myMethod2").body([block([
             code(),
             lambda(3)
                 .bound(3, "r")
@@ -224,7 +224,7 @@ fn scores_the_spec_cobol_example_reading_an_else_holding_only_an_if_as_else_if()
         .header([code()])
         .then([code()])
         .else_written(3, "ELSE", [condition2]);
-    let outline = file([function("paragraph", 1).body([condition1])]);
+    let outline = file([function(1, "paragraph").body([condition1])]);
 
     assert_evidence(
         &outline,
@@ -279,23 +279,23 @@ fn scores_the_spec_python_decorators_example_by_their_inner_functions() {
     // `a_decorator`, `decorator_generator` and `generator` only hold a function and return it,
     // so they stand in for groupings. `not_a_decorator` computes a value first.
     let inner = |line: u32| {
-        function("inner", line)
+        function(line, "inner")
             .header([code()])
             .body([if_(line + 1).header([code()]).then([code()]), code()])
     };
     let a_decorator =
-        named_grouping("a_decorator", 1).holds([code(), inner(2), jump_without_target()]);
-    let not_a_decorator = function("not_a_decorator", 8).header([code()]).body([
+        named_grouping(1, "a_decorator").holds([code(), inner(2), jump_without_target()]);
+    let not_a_decorator = function(8, "not_a_decorator").header([code()]).body([
         code(),
         inner(10),
         jump_without_target(),
     ]);
-    let decorator = function("decorator", 18).header([code()]).body([
+    let decorator = function(18, "decorator").header([code()]).body([
         if_(19).header([code()]).then([code()]),
         jump_without_target(),
     ]);
-    let decorator_generator = named_grouping("decorator_generator", 16).holds([
-        named_grouping("generator", 17).holds([code(), decorator, jump_without_target()]),
+    let decorator_generator = named_grouping(16, "decorator_generator").holds([
+        named_grouping(17, "generator").holds([code(), decorator, jump_without_target()]),
         jump_without_target(),
     ]);
     let outline = file([a_decorator, not_a_decorator, decorator_generator]);
@@ -339,7 +339,7 @@ fn scores_the_spec_overridden_symbol_from_example_at_19() {
     let method_kind = if_(10)
         .header([logical([and(11)], [code(), not_static])])
         .then([block([code(), can_override])]);
-    let outline = file([function("overriddenSymbolFrom", 2)
+    let outline = file([function(2, "overriddenSymbolFrom")
         .header([code(), code()])
         .body([
             if_(3)
@@ -413,7 +413,7 @@ fn scores_the_spec_add_version_example_at_35() {
     let attempt = try_([block([synchronized])])
         .catch(31, [retry])
         .catch(43, [throws()]);
-    let outline = file([function("addVersion", 1)
+    let outline = file([function(1, "addVersion")
         .header([code(), code(), code()])
         .body([
             code(),
@@ -482,7 +482,7 @@ fn scores_the_spec_to_regexp_example_at_20() {
         .header([logical([or(7)], [code(), code()])])
         .then([code()])
         .otherwise([code()]);
-    let outline = file([function("toRegexp", 1).header([code(), code()]).body([
+    let outline = file([function(1, "toRegexp").header([code(), code()]).body([
         code(),
         code(),
         code(),

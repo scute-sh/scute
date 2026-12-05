@@ -7,14 +7,14 @@ use super::super::expect::*;
 
 #[test]
 fn charges_conditional_at_depth_zero_one_structural_increment() {
-    let outline = file([function("check", 1).body([if_(2)])]);
+    let outline = file([function(1, "check").body([if_(2)])]);
 
     assert_evidence(&outline, ["2 structural +1 if"]);
 }
 
 #[test]
 fn charges_conditional_in_a_branch_a_nesting_increment_naming_that_branch() {
-    let outline = file([function("check", 1).body([if_(2).then([if_(3)])])]);
+    let outline = file([function(1, "check").body([if_(2).then([if_(3)])])]);
 
     assert_evidence(
         &outline,
@@ -34,7 +34,7 @@ fn charges_conditional_in_a_branch_a_nesting_increment_naming_that_branch() {
 #[test_case(loop_(1, "for").else_clause(2, [if_(3)]), "2 hybrid +1 else", "else branch 'else'" ; "a loop's else")]
 #[test_case(try_([]).else_clause(2, [if_(3)]), "2 hybrid +1 else", "else branch 'else'" ; "a try's else")]
 fn nests_what_a_structure_governs_one_level(structure: Node, charged: &str, level: &str) {
-    let outline = file([function("f", 1).body([structure])]);
+    let outline = file([function(1, "f").body([structure])]);
 
     let evidence = function_evidence(&outline, "f");
 
@@ -50,7 +50,7 @@ fn nests_what_a_structure_governs_one_level(structure: Node, charged: &str, leve
 #[test_case(switch(2), "switch" ; "a switch's subject")]
 #[test_case(conditional(2, "if"), "if" ; "a conditional's condition")]
 fn keeps_header_at_the_structures_own_level(structure: Node, word: &str) {
-    let outline = file([function("f", 1).body([if_(1).then([structure.header([if_((2, 10))])])])]);
+    let outline = file([function(1, "f").body([if_(1).then([structure.header([if_((2, 10))])])])]);
 
     assert_evidence(
         &outline,
@@ -66,7 +66,7 @@ fn keeps_header_at_the_structures_own_level(structure: Node, word: &str) {
 
 #[test]
 fn keeps_protected_and_finally_blocks_at_the_try_level() {
-    let outline = file([function("close", 1).body([try_([block([if_(2)])])
+    let outline = file([function(1, "close").body([try_([block([if_(2)])])
         .catch(3, [])
         .finally([block([if_(4)])])])]);
 

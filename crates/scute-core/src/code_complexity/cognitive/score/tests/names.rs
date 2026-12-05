@@ -18,7 +18,7 @@ fn reports_function_bound_to_a_name_by_that_name_where_it_is_written() {
 fn prefers_the_bound_name_over_the_declared_one() {
     // res.send =
     //   function send(body) { … }
-    let outline = file([function("send", 2).bound(1, "res.send")]);
+    let outline = file([function(2, "send").bound(1, "res.send")]);
 
     assert_scores(&outline, ["res.send @1: 0"]);
 }
@@ -39,7 +39,7 @@ fn prefers_the_name_a_call_result_is_bound_to_over_the_declared_name() {
     // const Button =
     //   memo(
     //     function Inner() { … })
-    let outline = file([function("Inner", 3)
+    let outline = file([function(3, "Inner")
         .passed_to(2, "memo")
         .result_bound(1, "Button")]);
 
@@ -63,7 +63,7 @@ fn names_later_function_argument_of_a_bound_call_after_the_callee() {
 fn prefers_the_declared_name_over_the_call_a_function_is_passed_to() {
     // it('works',
     //   function named() { … })
-    let outline = file([function("named", 2)
+    let outline = file([function(2, "named")
         .passed_to(1, "it")
         .first_string("works")]);
 
@@ -143,7 +143,7 @@ fn names_function_after_the_bound_call_result_inside_its_class() {
     let lambda = lambda(4)
         .passed_to(3, "Comparator.comparing")
         .result_bound(2, "BY_AGE");
-    let outline = file([named_grouping("Users", 1).holds([lambda])]);
+    let outline = file([named_grouping(1, "Users").holds([lambda])]);
 
     assert_scores(&outline, ["Users > BY_AGE @2: 0"]);
 }
@@ -153,7 +153,7 @@ fn names_method_after_its_class_and_its_declared_name() {
     // class Cart {
     //   total() { … }
     // }
-    let outline = file([named_grouping("Cart", 1).holds([function("total", 2)])]);
+    let outline = file([named_grouping(1, "Cart").holds([function(2, "total")])]);
 
     assert_scores(&outline, ["Cart > total @2: 0"]);
 }
@@ -165,7 +165,7 @@ fn leaves_groupings_without_a_name_out_of_the_reported_name() {
     //     bar.myFun = function () { … }
     //   })()
     // }
-    let outline = file([named_grouping("Widgets", 1)
+    let outline = file([named_grouping(1, "Widgets")
         .holds([grouping().holds([anonymous(3, "function").bound(3, "bar.myFun")])])]);
 
     assert_scores(&outline, ["Widgets > bar.myFun @3: 0"]);
@@ -177,7 +177,7 @@ fn labels_level_of_a_named_nested_function_with_the_word_for_the_function_not_it
     //   const go =
     //     () => { if (x) {} }
     // }
-    let outline = file([function("outer", 1).body([arrow(3).bound(2, "go").body([if_(3)])])]);
+    let outline = file([function(1, "outer").body([arrow(3).bound(2, "go").body([if_(3)])])]);
 
     assert_evidence(
         &outline,

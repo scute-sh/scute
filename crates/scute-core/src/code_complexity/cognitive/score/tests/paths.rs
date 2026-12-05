@@ -33,10 +33,10 @@ pub fn regions(items: &[Node]) -> Vec<(Slot, Path)> {
 }
 
 /// Every element of a region `keep` accepts, by the region's path and the element's index.
-pub fn elements(items: &mut Vec<Node>, keep: impl Fn(Slot, &Node) -> bool) -> Vec<(Path, usize)> {
+pub fn elements(items: &[Node], keep: impl Fn(Slot, &Node) -> bool) -> Vec<(Path, usize)> {
     let mut found = vec![];
     for (slot, path) in regions(items) {
-        let region = region_at(items, &path);
+        let region = region_in(items, &path);
         found.extend(
             (0..region.len())
                 .filter(|&i| keep(slot, &region[i]))
@@ -46,6 +46,17 @@ pub fn elements(items: &mut Vec<Node>, keep: impl Fn(Slot, &Node) -> bool) -> Ve
     found
 }
 
+/// The region at `path`, to read.
+fn region_in<'a>(items: &'a [Node], path: &[(usize, usize)]) -> &'a [Node] {
+    path.iter().fold(items, |region, &(n, r)| {
+        regions_of(&region[n])
+            .into_iter()
+            .nth(r)
+            .map_or(&[][..], |(_, inner)| inner)
+    })
+}
+
+/// The region at `path`, to change.
 pub fn region_at<'a>(items: &'a mut Vec<Node>, path: &[(usize, usize)]) -> &'a mut Vec<Node> {
     path.iter().fold(items, |region, &(n, r)| {
         regions_of_mut(&mut region[n])

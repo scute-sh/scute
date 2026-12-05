@@ -6,7 +6,7 @@ use super::super::expect::*;
 #[test]
 fn joins_lone_conditional_of_an_else_without_block_to_the_chain_as_else_if() {
     let outline =
-        file([function("f", 1)
+        file([function(1, "f")
             .body([if_(2).else_if(3, if_(3).then([if_(4)]).else_block(5, [if_(6)]))])]);
 
     assert_evidence(
@@ -28,7 +28,7 @@ fn places_else_if_condition_at_the_chain_level() {
     // for (;;) { if (a) {} else if (b ? c : d) {} }
     let condition = ternary((3, 10)).then([code()]).otherwise([code()]);
     let chain = if_(2).else_if(3, if_(3).header([condition]));
-    let outline = file([function("f", 1).body([loop_(1, "for").body([chain])])]);
+    let outline = file([function(1, "f").body([loop_(1, "for").body([chain])])]);
 
     assert_evidence(
         &outline,
@@ -45,14 +45,14 @@ fn places_else_if_condition_at_the_chain_level() {
 
 #[test]
 fn labels_else_if_spelled_with_one_keyword_by_that_keyword() {
-    let outline = file([function("f", 1).body([if_(2).elif(conditional(3, "elif"))])]);
+    let outline = file([function(1, "f").body([if_(2).elif(conditional(3, "elif"))])]);
 
     assert_evidence(&outline, ["2 structural +1 if", "3 hybrid +1 elif"]);
 }
 
 #[test]
 fn charges_else_one_increment_whatever_its_depth() {
-    let outline = file([function("f", 1).body([if_(2).then([if_(3).else_block(4, [])])])]);
+    let outline = file([function(1, "f").body([if_(2).then([if_(3).else_block(4, [])])])]);
 
     assert_evidence(
         &outline,
@@ -67,7 +67,7 @@ fn charges_else_one_increment_whatever_its_depth() {
 
 #[test]
 fn keeps_conditional_alone_in_an_else_block_nested_in_the_else() {
-    let outline = file([function("f", 1).body([if_(2).else_block(3, [if_(4)])])]);
+    let outline = file([function(1, "f").body([if_(2).else_block(3, [if_(4)])])]);
 
     assert_evidence(
         &outline,
@@ -82,7 +82,7 @@ fn keeps_conditional_alone_in_an_else_block_nested_in_the_else() {
 
 #[test]
 fn keeps_lone_conditional_of_an_else_written_as_a_block_nested_in_the_else() {
-    let outline = file([function("f", 1).body([if_(2).else_block_holding(3, if_(4))])]);
+    let outline = file([function(1, "f").body([if_(2).else_block_holding(3, if_(4))])]);
 
     assert_evidence(
         &outline,
@@ -98,7 +98,7 @@ fn keeps_lone_conditional_of_an_else_written_as_a_block_nested_in_the_else() {
 #[test]
 fn keeps_conditional_wrapped_in_neutral_code_in_an_else_nested_in_the_else() {
     // else label: if (x) {}
-    let outline = file([function("f", 1).body([if_(2).else_(3, [block([if_(4)])])])]);
+    let outline = file([function(1, "f").body([if_(2).else_(3, [block([if_(4)])])])]);
 
     assert_evidence(
         &outline,
@@ -113,7 +113,7 @@ fn keeps_conditional_wrapped_in_neutral_code_in_an_else_nested_in_the_else() {
 
 #[test]
 fn closes_chain_with_else_clause_when_else_holds_a_conditional_and_more() {
-    let outline = file([function("f", 1).body([if_(2).else_(3, [if_((3, 5)), code()])])]);
+    let outline = file([function(1, "f").body([if_(2).else_(3, [if_((3, 5)), code()])])]);
 
     assert_evidence(
         &outline,
@@ -130,7 +130,7 @@ fn closes_chain_with_else_clause_when_else_holds_a_conditional_and_more() {
 fn locates_else_clause_without_keyword_of_its_own_at_its_conditional() {
     // No language writes this outline: an else part without a keyword holds a lone
     // conditional. It still scores, at the conditional's keyword.
-    let outline = file([function("f", 1).body([if_(2).elif(block([if_(3)]))])]);
+    let outline = file([function(1, "f").body([if_(2).elif(block([if_(3)]))])]);
 
     assert_evidence(
         &outline,

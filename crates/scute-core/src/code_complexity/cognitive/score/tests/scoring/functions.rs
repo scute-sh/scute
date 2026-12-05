@@ -5,14 +5,14 @@ use super::super::expect::*;
 
 #[test]
 fn reports_only_the_function_no_function_encloses() {
-    let outline = file([function("outer", 1).body([function("inner", 2)])]);
+    let outline = file([function(1, "outer").body([function(2, "inner")])]);
 
     assert_scores(&outline, ["outer @1: 0"]);
 }
 
 #[test]
 fn nests_code_of_a_nested_function_one_level_deeper() {
-    let outline = file([function("f", 1).body([lambda(2).body([if_(3)])])]);
+    let outline = file([function(1, "f").body([lambda(2).body([if_(3)])])]);
 
     assert_evidence(
         &outline,
@@ -25,14 +25,14 @@ fn nests_code_of_a_nested_function_one_level_deeper() {
 
 #[test]
 fn scores_header_of_scored_function_at_depth_zero() {
-    let outline = file([function("f", 1).header([if_(1)])]);
+    let outline = file([function(1, "f").header([if_(1)])]);
 
     assert_evidence(&outline, ["1 structural +1 if"]);
 }
 
 #[test]
 fn places_parameters_of_a_nested_function_at_the_level_around_it() {
-    let outline = file([function("f", 1).body([lambda(2).header([if_(2)]).body([if_(3)])])]);
+    let outline = file([function(1, "f").body([lambda(2).header([if_(2)]).body([if_(3)])])]);
 
     assert_evidence(
         &outline,
@@ -47,7 +47,7 @@ fn places_parameters_of_a_nested_function_at_the_level_around_it() {
 #[test]
 fn places_decorators_written_before_a_nested_function_at_the_level_around_it() {
     let outline =
-        file([function("f", 1).body([lambda(3).claimed_header([if_(2)]).body([if_(3)])])]);
+        file([function(1, "f").body([lambda(3).claimed_header([if_(2)]).body([if_(3)])])]);
 
     assert_evidence(
         &outline,
@@ -62,8 +62,8 @@ fn places_decorators_written_before_a_nested_function_at_the_level_around_it() {
 #[test]
 fn counts_grouping_inside_a_function_in_that_function_without_a_level_of_its_own() {
     // function outer() { if (x) { class Local { mode = a ? b : c; run() { if (y) … } } } }
-    let local = grouping().holds([ternary(3), function("run", 4).body([if_(5)])]);
-    let outline = file([function("outer", 1).body([if_(2).then([local])])]);
+    let local = grouping().holds([ternary(3), function(4, "run").body([if_(5)])]);
+    let outline = file([function(1, "outer").body([if_(2).then([local])])]);
 
     assert_evidence(
         &outline,
