@@ -495,6 +495,15 @@ impl Node {
         self
     }
 
+    /// A body of calls, each to the one function keyed as given, on the given line.
+    pub fn calling<'k>(self, calls: impl IntoIterator<Item = (u32, &'k str)>) -> Self {
+        let calls: Vec<Node> = calls
+            .into_iter()
+            .map(|(line, key)| call(line, &format!("{key}(…)")).candidates([key]))
+            .collect();
+        self.body(calls)
+    }
+
     /// A function's or a loop's body.
     pub fn body(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
         match &mut self.kind {

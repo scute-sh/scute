@@ -614,12 +614,9 @@ mod r12_recursion {
     #[test]
     fn names_the_shortest_way_back_through_the_first_call_that_leads_back() {
         let outline = file([
-            function("a", 1).body([call(2, "b(…)").candidates(["b"])]),
-            function("b", 4).body([
-                call(5, "c(…)").candidates(["c"]),
-                call(6, "a(…)").candidates(["a"]),
-            ]),
-            function("c", 8).body([call(9, "a(…)").candidates(["a"])]),
+            function("a", 1).calling([(2, "b")]),
+            function("b", 4).calling([(5, "c"), (6, "a")]),
+            function("c", 8).calling([(9, "a")]),
         ]);
 
         assert_function_evidence(
@@ -632,13 +629,10 @@ mod r12_recursion {
     #[test]
     fn breaks_a_tie_between_equally_short_ways_back_by_source_order() {
         let outline = file([
-            function("a", 1).body([call(2, "b(…)").candidates(["b"])]),
-            function("b", 4).body([
-                call(5, "c(…)").candidates(["c"]),
-                call(6, "d(…)").candidates(["d"]),
-            ]),
-            function("c", 8).body([call(9, "a(…)").candidates(["a"])]),
-            function("d", 11).body([call(12, "a(…)").candidates(["a"])]),
+            function("a", 1).calling([(2, "b")]),
+            function("b", 4).calling([(5, "c"), (6, "d")]),
+            function("c", 8).calling([(9, "a")]),
+            function("d", 11).calling([(12, "a")]),
         ]);
 
         assert_function_evidence(
