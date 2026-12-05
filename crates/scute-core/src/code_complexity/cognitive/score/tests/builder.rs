@@ -13,8 +13,8 @@ use crate::code_complexity::cognitive::score::{
 
 #[derive(Debug, Clone)]
 pub struct Node {
-    kind: Kind<Node, Mark>,
-    rest: Vec<Node>,
+    pub(super) kind: Kind<Node, Mark>,
+    pub(super) rest: Vec<Node>,
     /// How calls name this function as their candidate.
     key: Option<String>,
 }
@@ -301,14 +301,60 @@ impl Node {
     }
 
     /// The functions this call may make run, by key.
-    pub fn candidates<const N: usize>(mut self, keys: [&str; N]) -> Self {
+    pub fn candidates<K: AsRef<str>>(mut self, keys: impl IntoIterator<Item = K>) -> Self {
         match &mut self.kind {
             Kind::Call { candidates, .. } => {
-                candidates.extend(keys.map(|key| code().key(key)));
+                candidates.extend(keys.into_iter().map(|key| code().key(key.as_ref())));
             }
             other => panic!("{other:?} has no candidates"),
         }
         self
+    }
+
+    /// Every region of this node, flagged when neutral code may wrap it without changing a
+    /// score: neither an else part's content (R3) nor an expression's operands (C22).
+    pub fn regions_mut(&mut self) -> Vec<(bool, &mut Vec<Node>)> {
+        let holds_operands = matches!(self.kind, Kind::Logical { .. } | Kind::Parentheses);
+        let mut regions: Vec<(bool, &mut Vec<Node>)> = match &mut self.kind {
+            Kind::Function { header, body, .. } => vec![(true, header), (true, body)],
+            Kind::Conditional {
+                then_branch,
+                else_part,
+                ..
+            } => std::iter::once((true, then_branch))
+                .chain(else_part.as_mut().map(|e| (false, &mut e.content)))
+                .collect(),
+            Kind::Ternary {
+                then_branch,
+                else_branch,
+                ..
+            } => vec![(true, then_branch), (true, else_branch)],
+            Kind::Switch { cases: region, .. } | Kind::Neutral { parts: region } => {
+                vec![(true, region)]
+            }
+            Kind::Loop {
+                body, else_clause, ..
+            } => std::iter::once(body)
+                .chain(else_clause.as_mut().map(|clause| &mut clause.branch))
+                .map(|region| (true, region))
+                .collect(),
+            Kind::Try {
+                catches,
+                else_clause,
+            } => catches
+                .iter_mut()
+                .map(|catch| &mut catch.body)
+                .chain(else_clause.as_mut().map(|clause| &mut clause.branch))
+                .map(|region| (true, region))
+                .collect(),
+            Kind::Grouping { .. }
+            | Kind::Logical { .. }
+            | Kind::Parentheses
+            | Kind::Jump { .. }
+            | Kind::Call { .. } => vec![],
+        };
+        regions.push((!holds_operands, &mut self.rest));
+        regions
     }
 
     fn key_of(&self) -> String {
