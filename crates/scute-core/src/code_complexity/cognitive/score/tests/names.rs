@@ -121,6 +121,19 @@ fn prefixes_reported_name_with_the_named_groupings_around_it_outermost_first() {
 }
 
 #[test]
+fn reports_function_nothing_names_by_its_label_after_the_named_groupings_around_it() {
+    // describe('app', () => {
+    //   describe.each(table)('x', () => …)
+    // })
+    let outline = file([grouping()
+        .passed_to(1, "describe")
+        .first_string("app")
+        .holds([arrow(2).passed_to_unnamed_callee()])]);
+
+    assert_scores(&outline, ["describe 'app' > arrow @2: 0"]);
+}
+
+#[test]
 fn names_function_after_the_bound_call_result_inside_its_class() {
     // class Users {
     //   static final Comparator<User> BY_AGE =
@@ -146,7 +159,7 @@ fn names_method_after_its_class_and_its_declared_name() {
 }
 
 #[test]
-fn leaves_groupings_without_a_name_out_of_the_path() {
+fn leaves_groupings_without_a_name_out_of_the_reported_name() {
     // module Widgets {
     //   (function () {
     //     bar.myFun = function () { … }

@@ -39,7 +39,7 @@ fn scores_the_spec_sum_of_primes_example_at_7() {
 }
 
 #[test]
-fn scores_the_spec_get_words_example_at_1_whatever_its_cases_hold() {
+fn scores_the_spec_get_words_example_at_1() {
     let case = || block([jump_without_target()]);
     let outline = file([
         function("getWords", 1).body([switch(2).header([code()]).cases([
@@ -67,27 +67,34 @@ fn scores_the_spec_null_check_at_1_and_its_null_safe_form_at_0() {
     assert_scores(&outline, ["longhand @1: 1", "shorthand @1: 0"]);
 }
 
-// The paper's operator pairs: each expression is the body of a function.
+// The spec's operator pairs: each expression is the body of a function.
 // a && b
-#[test_case(logical([and((1, 2))], [code(), code()]), 1 ; "one conjunction")]
+#[test_case(pair(and((1, 2))), &["1 fundamental +1 && (conjunction)"] ; "one conjunction")]
 // a && b && c && d
-#[test_case(operators([and((1, 2)), and((1, 4)), and((1, 6))]), 1 ; "three conjunctions")]
+#[test_case(
+    operators([and((1, 2)), and((1, 4)), and((1, 6))]),
+    &["1 fundamental +1 && (conjunction)"] ; "three conjunctions"
+)]
 // a || b
-#[test_case(logical([or((1, 2))], [code(), code()]), 1 ; "one disjunction")]
+#[test_case(pair(or((1, 2))), &["1 fundamental +1 || (disjunction)"] ; "one disjunction")]
 // a || b || c || d
-#[test_case(operators([or((1, 2)), or((1, 4)), or((1, 6))]), 1 ; "three disjunctions")]
+#[test_case(
+    operators([or((1, 2)), or((1, 4)), or((1, 6))]),
+    &["1 fundamental +1 || (disjunction)"] ; "three disjunctions"
+)]
 // a || b && c || d, where && binds tighter
 #[test_case(
-    logical(
-        [or((1, 6))],
-        [logical([or((1, 2))], [code(), logical([and((1, 4))], [code(), code()])]), code()],
-    ),
-    3 ; "disjunctions around a conjunction"
+    logical([or((1, 6))], [logical([or((1, 2))], [code(), pair(and((1, 4)))]), code()]),
+    &[
+        "1 fundamental +1 || (disjunction)",
+        "1 fundamental +1 && (conjunction)",
+        "1 fundamental +1 || (disjunction)",
+    ] ; "disjunctions around a conjunction"
 )]
-fn scores_the_spec_operator_pairs_one_per_run(expression: Node, expected: u32) {
+fn scores_the_spec_operator_pairs_one_per_run(expression: Node, expected: &[&str]) {
     let outline = file([function("f", 1).body([expression])]);
 
-    assert_scores(&outline, [format!("f @1: {expected}").as_str()]);
+    assert_eq!(function_evidence(&outline, "f"), expected);
 }
 
 #[test]
@@ -182,7 +189,7 @@ fn scores_the_spec_my_method_2_example_at_2_through_its_lambda() {
 #[test]
 fn scores_my_method_2_under_preprocessor_conditional_at_2_where_the_spec_publishes_4() {
     // The `#if` lies outside every function, so it neither charges the method nor nests its
-    // code. The paper counts it as a level of the method and charges its `if` to the method.
+    // code. The spec counts it as a level of the method and charges its `if` to the method.
     let outline = file([
         conditional(1, "#if").then([function("myMethod2", 2).body([block([
             code(),
@@ -235,13 +242,13 @@ fn scores_the_spec_cobol_example_reading_an_else_holding_only_an_if_as_else_if()
 #[test]
 fn scores_the_spec_declarative_javascript_example_by_its_inner_function_alone() {
     // The outer function only declares things, so it stands in for a grouping.
-    let my_fun = anonymous(1, "function")
-        .bound(1, "bar.myFun")
-        .body([if_(2).header([code()]).then([code()])]);
+    let my_fun = anonymous(4, "function")
+        .bound(4, "bar.myFun")
+        .body([if_(5).header([code()]).then([code()])]);
     let outline = file([grouping().holds([code(), my_fun])]);
 
-    assert_evidence(&outline, ["2 structural +1 if"]);
-    assert_scores(&outline, ["bar.myFun @1: 1"]);
+    assert_evidence(&outline, ["5 structural +1 if"]);
+    assert_scores(&outline, ["bar.myFun @4: 1"]);
 }
 
 #[test]
@@ -321,29 +328,29 @@ fn scores_the_spec_python_decorators_example_by_their_inner_functions() {
 fn scores_the_spec_overridden_symbol_from_example_at_19() {
     // The annotation is header and doesn't move the function.
     let not_static = block([code()]);
-    let unknown = if_(17).header([block([code()])]).then([block([code()])]);
-    let overriding = if_(16).header([code()]).then([block([unknown])]).else_if(
-        20,
-        if_(20)
+    let unknown = if_(18).header([block([code()])]).then([block([code()])]);
+    let overriding = if_(17).header([code()]).then([block([unknown])]).else_if(
+        21,
+        if_(21)
             .header([code()])
             .then([block([jump_without_target()])]),
     );
-    let can_override = if_(13).header([code()]).then([block([code(), overriding])]);
-    let method_kind = if_(9)
-        .header([logical([and(10)], [code(), not_static])])
+    let can_override = if_(14).header([code()]).then([block([code(), overriding])]);
+    let method_kind = if_(10)
+        .header([logical([and(11)], [code(), not_static])])
         .then([block([code(), can_override])]);
-    let outline = file([function("overriddenSymbolFrom", 1)
+    let outline = file([function("overriddenSymbolFrom", 2)
         .header([code(), code()])
         .body([
-            if_(2)
+            if_(3)
                 .header([code()])
                 .then([block([jump_without_target()])]),
             code(),
             code(),
-            loop_(8, "for")
+            loop_(9, "for")
                 .header([code(), code()])
                 .body([block([method_kind])]),
-            if_(27)
+            if_(28)
                 .header([code()])
                 .then([block([jump_without_target()])]),
             jump_without_target(),
@@ -352,22 +359,22 @@ fn scores_the_spec_overridden_symbol_from_example_at_19() {
     assert_evidence(
         &outline,
         [
-            "2 structural +1 if",
-            "8 structural +1 for",
-            "9 structural +1 if",
-            "9 nesting +1 if (loop body 'for')",
-            "10 fundamental +1 && (conjunction)",
-            "13 structural +1 if",
-            "13 nesting +2 if (loop body 'for' › if branch 'if')",
-            "16 structural +1 if",
-            "16 nesting +3 if (loop body 'for' › if branch 'if' › if branch 'if')",
+            "3 structural +1 if",
+            "9 structural +1 for",
+            "10 structural +1 if",
+            "10 nesting +1 if (loop body 'for')",
+            "11 fundamental +1 && (conjunction)",
+            "14 structural +1 if",
+            "14 nesting +2 if (loop body 'for' › if branch 'if')",
             "17 structural +1 if",
-            "17 nesting +4 if (loop body 'for' › if branch 'if' › if branch 'if' › if branch 'if')",
-            "20 hybrid +1 else if",
-            "27 structural +1 if",
+            "17 nesting +3 if (loop body 'for' › if branch 'if' › if branch 'if')",
+            "18 structural +1 if",
+            "18 nesting +4 if (loop body 'for' › if branch 'if' › if branch 'if' › if branch 'if')",
+            "21 hybrid +1 else if",
+            "28 structural +1 if",
         ],
     );
-    assert_scores(&outline, ["overriddenSymbolFrom @1: 19"]);
+    assert_scores(&outline, ["overriddenSymbolFrom @2: 19"]);
 }
 
 #[test]

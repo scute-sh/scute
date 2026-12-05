@@ -29,31 +29,21 @@ pub fn assert_function_evidence<const N: usize>(
     name: &str,
     expected: [&str; N],
 ) {
+    assert_eq!(
+        function_evidence(outline, name),
+        expected,
+        "evidence of {name}"
+    );
+}
+
+/// The evidence of the scored function reported as `name`, one entry per string.
+pub fn function_evidence(outline: &Outline, name: &str) -> Vec<String> {
     let scores = scored(outline);
     let function = scores
         .iter()
         .find(|s| s.name == name)
         .unwrap_or_else(|| panic!("no function reported as {name} in {:?}", summary(&scores)));
-    let evidence: Vec<String> = function.evidence.iter().map(render).collect();
-    assert_eq!(evidence, expected, "evidence of {name}");
-}
-
-/// The labels of the levels of each nesting entry, outermost first, joined by ` > `.
-pub fn level_labels(function: &FunctionScore) -> Vec<String> {
-    function
-        .evidence
-        .iter()
-        .filter_map(|entry| match &entry.increment {
-            Increment::Nesting(levels) => Some(
-                levels
-                    .iter()
-                    .map(|l| l.label.to_string())
-                    .collect::<Vec<_>>()
-                    .join(" > "),
-            ),
-            _ => None,
-        })
-        .collect()
+    function.evidence.iter().map(render).collect()
 }
 
 fn summary(scores: &[FunctionScore]) -> Vec<String> {
@@ -128,7 +118,7 @@ fn cycle(members: &[FunctionRef]) -> String {
         .iter()
         .map(|f| format!("{} @{}", f.name, f.line))
         .collect();
-    names.join(" > ")
+    names.join(" → ")
 }
 
 fn connective_name(connective: Connective) -> &'static str {

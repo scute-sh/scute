@@ -5,7 +5,6 @@ mod malformed;
 mod names;
 mod paths;
 mod properties;
-mod rules;
+mod scoring;
 mod spec_examples;
-mod stress;
 mod writer;
