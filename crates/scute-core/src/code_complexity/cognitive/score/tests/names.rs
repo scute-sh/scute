@@ -1,5 +1,6 @@
-//! The naming examples of the boundary's section 9.3: what's written around each function
-//! and grouping, and the name and line it's reported at.
+//! What's written around each function and grouping, and the name and line a scored function
+//! is reported at. Each name and the marks it could be confused with sit on different lines, so
+//! the reported line shows which one was picked.
 
 use super::builder::*;
 use super::expect::*;
@@ -15,8 +16,9 @@ fn reports_function_bound_to_a_name_by_that_name_where_it_is_written() {
 
 #[test]
 fn prefers_the_bound_name_over_the_declared_one() {
-    // res.send = function send(body) { … }
-    let outline = file([function("send", 1).bound(1, "res.send")]);
+    // res.send =
+    //   function send(body) { … }
+    let outline = file([function("send", 2).bound(1, "res.send")]);
 
     assert_scores(&outline, ["res.send @1: 0"]);
 }
@@ -33,15 +35,39 @@ fn names_first_function_argument_of_a_bound_call_after_the_name_the_result_is_bo
 }
 
 #[test]
+fn prefers_the_name_a_call_result_is_bound_to_over_the_declared_name() {
+    // const Button =
+    //   memo(
+    //     function Inner() { … })
+    let outline = file([function("Inner", 3)
+        .passed_to(2, "memo")
+        .result_bound(1, "Button")]);
+
+    assert_scores(&outline, ["Button @1: 0"]);
+}
+
+#[test]
 fn names_later_function_argument_of_a_bound_call_after_the_callee() {
     // const List =
-    //   React.memo((p) => …, (a, b) => …), the second arrow
-    let outline = file([arrow((2, 30))
+    //   React.memo((p) => …,
+    //     (a, b) => …)
+    let outline = file([arrow(3)
         .passed_to(2, "React.memo")
         .position(1)
         .result_bound(1, "List")]);
 
     assert_scores(&outline, ["React.memo @2: 0"]);
+}
+
+#[test]
+fn prefers_the_declared_name_over_the_call_a_function_is_passed_to() {
+    // it('works',
+    //   function named() { … })
+    let outline = file([function("named", 2)
+        .passed_to(1, "it")
+        .first_string("works")]);
+
+    assert_scores(&outline, ["named @2: 0"]);
 }
 
 #[test]
@@ -56,16 +82,18 @@ fn names_function_passed_to_a_call_after_the_callee_and_its_first_string_argumen
 
 #[test]
 fn names_function_passed_to_a_call_without_string_argument_after_the_callee_alone() {
-    // items.forEach(function (i) { … })
-    let outline = file([anonymous((1, 14), "function").passed_to(1, "items.forEach")]);
+    // items.forEach(
+    //   function (i) { … })
+    let outline = file([anonymous(2, "function").passed_to(1, "items.forEach")]);
 
     assert_scores(&outline, ["items.forEach @1: 0"]);
 }
 
 #[test]
 fn names_function_passed_to_an_object_creation_after_the_creation() {
-    // new Promise((resolve) => …)
-    let outline = file([arrow((1, 12)).passed_to(1, "new Promise")]);
+    // new Promise(
+    //   (resolve) => …)
+    let outline = file([arrow(2).passed_to(1, "new Promise")]);
 
     assert_scores(&outline, ["new Promise @1: 0"]);
 }
@@ -95,11 +123,13 @@ fn prefixes_reported_name_with_the_named_groupings_around_it_outermost_first() {
 #[test]
 fn names_function_after_the_bound_call_result_inside_its_class() {
     // class Users {
-    //   static final Comparator<User> BY_AGE = Comparator.comparing(u -> …);
+    //   static final Comparator<User> BY_AGE =
+    //     Comparator.comparing(
+    //       u -> …);
     // }
-    let lambda = lambda((2, 60))
-        .passed_to((2, 40), "Comparator.comparing")
-        .result_bound((2, 32), "BY_AGE");
+    let lambda = lambda(4)
+        .passed_to(3, "Comparator.comparing")
+        .result_bound(2, "BY_AGE");
     let outline = file([named_grouping("Users", 1).holds([lambda])]);
 
     assert_scores(&outline, ["Users > BY_AGE @2: 0"]);
@@ -117,7 +147,11 @@ fn names_method_after_its_class_and_its_declared_name() {
 
 #[test]
 fn leaves_groupings_without_a_name_out_of_the_path() {
-    // (function () { bar.myFun = function () { … } })()
+    // module Widgets {
+    //   (function () {
+    //     bar.myFun = function () { … }
+    //   })()
+    // }
     let outline = file([named_grouping("Widgets", 1)
         .holds([grouping().holds([anonymous(3, "function").bound(3, "bar.myFun")])])]);
 
@@ -125,7 +159,7 @@ fn leaves_groupings_without_a_name_out_of_the_path() {
 }
 
 #[test]
-fn locates_level_of_nested_function_where_its_name_is_written() {
+fn labels_level_of_a_named_nested_function_with_the_word_for_the_function_not_its_name() {
     // function outer() {
     //   const go =
     //     () => { if (x) {} }

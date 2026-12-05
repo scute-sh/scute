@@ -379,6 +379,11 @@ impl Node {
         self.else_part(Some(mark(at, "else")), true, vec![block(nodes)])
     }
 
+    /// An `else` written as a block that holds only `node`, with no block element around it.
+    pub fn else_block_holding(self, at: impl Into<At>, node: Node) -> Self {
+        self.else_part(Some(mark(at, "else")), true, vec![node])
+    }
+
     /// An `else` holding only `conditional`, with no block around it.
     pub fn else_if(self, at: impl Into<At>, conditional: Node) -> Self {
         self.else_part(Some(mark(at, "else")), false, vec![conditional])

@@ -110,6 +110,36 @@ mod r3_conditional_chains {
     use super::*;
 
     #[test]
+    fn keeps_lone_conditional_of_an_else_written_as_a_block_nested_in_the_else() {
+        let outline = file([function("f", 1).body([if_(2).else_block_holding(3, if_(4))])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 structural +1 if",
+                "3 hybrid +1 else",
+                "4 structural +1 if",
+                "4 nesting +1 if (else branch 'else')",
+            ],
+        );
+    }
+
+    #[test]
+    fn closes_chain_with_else_clause_when_else_holds_a_conditional_and_more() {
+        let outline = file([function("f", 1).body([if_(2).else_(3, [if_((3, 5)), code()])])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 structural +1 if",
+                "3 hybrid +1 else",
+                "3 structural +1 if",
+                "3 nesting +1 if (else branch 'else')",
+            ],
+        );
+    }
+
+    #[test]
     fn joins_lone_conditional_of_an_else_without_block_to_the_chain_as_else_if() {
         let outline = file([function("f", 1)
             .body([if_(2).else_if(3, if_(3).then([if_(4)]).else_block(5, [if_(6)]))])]);
@@ -580,6 +610,77 @@ mod r11_jumps {
 
 mod r12_recursion {
     use super::*;
+
+    #[test]
+    fn names_the_shortest_way_back_through_the_first_call_that_leads_back() {
+        let outline = file([
+            function("a", 1).body([call(2, "b(…)").candidates(["b"])]),
+            function("b", 4).body([
+                call(5, "c(…)").candidates(["c"]),
+                call(6, "a(…)").candidates(["a"]),
+            ]),
+            function("c", 8).body([call(9, "a(…)").candidates(["a"])]),
+        ]);
+
+        assert_function_evidence(
+            &outline,
+            "a",
+            ["2 fundamental +1 b(…) (a @1 > b @4 > a @1)"],
+        );
+    }
+
+    #[test]
+    fn breaks_a_tie_between_equally_short_ways_back_by_source_order() {
+        let outline = file([
+            function("a", 1).body([call(2, "b(…)").candidates(["b"])]),
+            function("b", 4).body([
+                call(5, "c(…)").candidates(["c"]),
+                call(6, "d(…)").candidates(["d"]),
+            ]),
+            function("c", 8).body([call(9, "a(…)").candidates(["a"])]),
+            function("d", 11).body([call(12, "a(…)").candidates(["a"])]),
+        ]);
+
+        assert_function_evidence(
+            &outline,
+            "a",
+            ["2 fundamental +1 b(…) (a @1 > b @4 > c @8 > a @1)"],
+        );
+    }
+
+    #[test]
+    fn charges_recursion_at_the_first_call_that_leads_back_not_the_first_call() {
+        let outline = file([
+            function("f", 1).body([
+                call(2, "helper(…)").candidates(["helper"]),
+                call(3, "f(…)").candidates(["f"]),
+            ]),
+            function("helper", 5),
+        ]);
+
+        assert_function_evidence(&outline, "f", ["3 fundamental +1 f(…) (f @1 > f @1)"]);
+    }
+
+    #[test]
+    fn names_functions_of_a_cycle_by_their_own_names_without_their_groupings() {
+        let outline = file([
+            named_grouping("Cart", 1)
+                .holds([function("total", 2).body([call(3, "total(…)").candidates(["total"])])]),
+        ]);
+
+        assert_function_evidence(
+            &outline,
+            "Cart > total",
+            ["3 fundamental +1 total(…) (total @2 > total @2)"],
+        );
+    }
+
+    #[test]
+    fn links_no_call_made_outside_every_function() {
+        let outline = file([function("main", 1), call(3, "main(…)").candidates(["main"])]);
+
+        assert_scores(&outline, ["main @1: 0"]);
+    }
 
     #[test]
     fn charges_recursive_function_once_at_its_first_call_that_closes_the_cycle() {
