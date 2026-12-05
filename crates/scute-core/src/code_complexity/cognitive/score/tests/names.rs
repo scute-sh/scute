@@ -99,7 +99,7 @@ fn names_function_after_the_bound_call_result_inside_its_class() {
     let lambda = lambda((2, 60))
         .passed_to((2, 40), "Comparator.comparing")
         .result_bound((2, 32), "BY_AGE");
-    let outline = file([class("Users", 1).holds([lambda])]);
+    let outline = file([named_grouping("Users", 1).holds([lambda])]);
 
     assert_scores(&outline, ["Users > BY_AGE @2: 0"]);
 }
@@ -109,7 +109,7 @@ fn names_method_after_its_class_and_its_declared_name() {
     // class Cart {
     //   total() { … }
     // }
-    let outline = file([class("Cart", 1).holds([function("total", 2)])]);
+    let outline = file([named_grouping("Cart", 1).holds([function("total", 2)])]);
 
     assert_scores(&outline, ["Cart > total @2: 0"]);
 }
@@ -117,7 +117,7 @@ fn names_method_after_its_class_and_its_declared_name() {
 #[test]
 fn leaves_groupings_without_a_name_out_of_the_path() {
     // (function () { bar.myFun = function () { … } })()
-    let outline = file([class("Widgets", 1)
+    let outline = file([named_grouping("Widgets", 1)
         .holds([grouping().holds([anonymous(3, "function").bound(3, "bar.myFun")])])]);
 
     assert_scores(&outline, ["Widgets > bar.myFun @3: 0"]);

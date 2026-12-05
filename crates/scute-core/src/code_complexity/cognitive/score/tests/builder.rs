@@ -113,7 +113,7 @@ pub fn anonymous(at: impl Into<At>, label: &str) -> Node {
 }
 
 /// A grouping declared `name`: a class, a module, a namespace.
-pub fn class(name: &str, line: u32) -> Node {
+pub fn named_grouping(name: &str, line: u32) -> Node {
     node(Kind::Grouping {
         naming: Naming {
             declared: Some(mark(line, name)),
@@ -357,7 +357,17 @@ impl Node {
 
     /// An `else` holding `nodes` with no block around them.
     pub fn else_(self, line: u32, nodes: impl IntoIterator<Item = Node>) -> Self {
-        self.else_part(Some(mark(line, "else")), false, nodes.into_iter().collect())
+        self.else_written(line, "else", nodes)
+    }
+
+    /// An else part spelled `keyword` (`ELSE`), holding `nodes` with no block around them.
+    pub fn else_written(
+        self,
+        at: impl Into<At>,
+        keyword: &str,
+        nodes: impl IntoIterator<Item = Node>,
+    ) -> Self {
+        self.else_part(Some(mark(at, keyword)), false, nodes.into_iter().collect())
     }
 
     fn else_part(mut self, keyword: Option<Mark>, is_block: bool, content: Vec<Node>) -> Self {
