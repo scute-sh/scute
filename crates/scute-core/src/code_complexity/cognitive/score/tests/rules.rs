@@ -1,9 +1,11 @@
+//! How the scorer charges code, one module per part of the scoring.
+
 use super::builder::*;
 use super::expect::*;
 use crate::code_complexity::cognitive::kind::Connective;
 use crate::code_complexity::cognitive::score::score;
 
-mod r1_scope_and_ownership {
+mod scope_and_ownership {
     use super::*;
 
     #[test]
@@ -32,7 +34,7 @@ mod r1_scope_and_ownership {
     }
 }
 
-mod r2_functions_and_levels {
+mod functions_and_levels {
     use super::*;
 
     #[test]
@@ -46,7 +48,6 @@ mod r2_functions_and_levels {
     fn nests_code_of_function_inside_another_one_level_deeper_without_reporting_it() {
         let outline = file([function("myMethod2", 377).body([lambda(378).body([if_(379)])])]);
 
-        assert_scores(&outline, ["myMethod2 @377: 2"]);
         assert_evidence(
             &outline,
             [
@@ -54,10 +55,11 @@ mod r2_functions_and_levels {
                 "379 nesting +1 if (function body 'lambda')",
             ],
         );
+        assert_scores(&outline, ["myMethod2 @377: 2"]);
     }
 
     #[test]
-    fn places_header_parts_a_nested_function_claims_at_the_level_around_it() {
+    fn places_decorators_written_before_a_nested_function_at_the_level_around_it() {
         // @decorated written before the function, as its sibling
         let outline =
             file([function("f", 1).body([lambda(3).claimed_header([if_(2)]).body([if_(3)])])]);
@@ -73,7 +75,7 @@ mod r2_functions_and_levels {
     }
 
     #[test]
-    fn places_header_of_nested_function_at_the_level_around_it() {
+    fn places_parameters_of_a_nested_function_at_the_level_around_it() {
         let outline = file([function("f", 1).body([lambda(2).header([if_(2)]).body([if_(3)])])]);
 
         assert_evidence(
@@ -106,7 +108,7 @@ mod r2_functions_and_levels {
     }
 }
 
-mod r3_conditional_chains {
+mod conditional_chains {
     use super::*;
 
     #[test]
@@ -196,7 +198,7 @@ mod r3_conditional_chains {
     }
 }
 
-mod r4_nesting_levels {
+mod nesting_levels {
     use super::*;
 
     #[test]
@@ -276,7 +278,7 @@ mod r4_nesting_levels {
     }
 }
 
-mod r5_nesting_chains {
+mod nesting_chains {
     use super::*;
 
     #[test]
@@ -309,7 +311,7 @@ mod r5_nesting_chains {
     }
 }
 
-mod r6_structural_and_nesting_increments {
+mod structures_and_their_nesting {
     use super::*;
 
     #[test]
@@ -334,7 +336,7 @@ mod r6_structural_and_nesting_increments {
     }
 }
 
-mod r7_hybrid_increments {
+mod else_clauses {
     use super::*;
 
     #[test]
@@ -351,21 +353,6 @@ mod r7_hybrid_increments {
                 "4 hybrid +1 else",
                 "5 structural +1 if",
                 "5 nesting +2 if (if branch 'if' › else branch 'else')",
-            ],
-        );
-    }
-
-    #[test]
-    fn locates_else_clause_without_keyword_of_its_own_at_its_conditional() {
-        let outline = file([function("f", 1).body([if_(2).elif(block([if_(3)]))])]);
-
-        assert_evidence(
-            &outline,
-            [
-                "2 structural +1 if",
-                "2 hybrid +1 if",
-                "3 structural +1 if",
-                "3 nesting +1 if (else branch 'if')",
             ],
         );
     }
@@ -407,7 +394,7 @@ mod r7_hybrid_increments {
     }
 }
 
-mod r8_runs {
+mod runs_of_logical_operators {
     use super::*;
 
     #[test]
@@ -489,7 +476,7 @@ mod r8_runs {
     }
 }
 
-mod r9_operands_are_ordinary_code {
+mod operands {
     use super::*;
 
     #[test]
@@ -528,11 +515,14 @@ mod r9_operands_are_ordinary_code {
     }
 }
 
-mod r10_shorthand {
+mod neutral_operators {
+    //! A language writes null-safe operators and logical assignments as neutral code: these
+    //! pin what neutral code does where they stand.
+
     use super::*;
 
     #[test]
-    fn treats_null_safe_operator_as_an_operand_and_charges_nothing_for_it() {
+    fn bounds_a_run_at_neutral_code_such_as_a_null_safe_operator() {
         // a ?? b || c
         let null_safe = block([code(), code()]);
         let outline = file([function("f", 1).body([logical([or((2, 7))], [null_safe, code()])])]);
@@ -541,7 +531,7 @@ mod r10_shorthand {
     }
 
     #[test]
-    fn charges_logical_assignment_nothing_and_scores_its_value() {
+    fn scores_the_value_neutral_code_holds_such_as_a_logical_assignment() {
         // x ||= y && z
         let value = logical([and((2, 9))], [code(), code()]);
         let outline = file([function("f", 1).body([block([code(), value])])]);
@@ -550,8 +540,9 @@ mod r10_shorthand {
     }
 }
 
-mod r11_jumps {
+mod jumps {
     use super::*;
+    use test_case::test_case;
 
     #[test]
     fn charges_jump_to_a_label_one_fundamental_increment_at_any_depth() {
@@ -572,14 +563,14 @@ mod r11_jumps {
         );
     }
 
-    #[test]
-    fn charges_jump_across_two_levels_or_more_but_not_across_one() {
-        let outline = file([function("scan", 1).body([
-            jump_by_levels(2, "break 1", 1),
-            jump_by_levels(3, "break 2", 2),
-        ])]);
+    #[test_case(0, 0 ; "costs nothing across no level")]
+    #[test_case(1, 0 ; "costs nothing across one level")]
+    #[test_case(2, 1 ; "costs one across two levels")]
+    #[test_case(3, 1 ; "costs one across three levels")]
+    fn charges_jump_by_levels_only_across_two_levels_or_more(levels: u32, cost: u32) {
+        let outline = file([function("scan", 1).body([jump_by_levels(2, "break", levels)])]);
 
-        assert_evidence(&outline, ["3 fundamental +1 break 2 (2 levels)"]);
+        assert_scores(&outline, [format!("scan @1: {cost}").as_str()]);
     }
 
     #[test]
@@ -608,7 +599,7 @@ mod r11_jumps {
     }
 }
 
-mod r12_recursion {
+mod recursion {
     use super::*;
 
     #[test]
@@ -744,7 +735,7 @@ mod r12_recursion {
     }
 }
 
-mod r13_everything_else_is_neutral {
+mod neutral_code {
     use super::*;
 
     #[test]
@@ -755,7 +746,7 @@ mod r13_everything_else_is_neutral {
     }
 
     #[test]
-    fn charges_nothing_for_jump_without_target() {
+    fn charges_nothing_for_neutral_code_such_as_a_jump_without_target() {
         let outline =
             file([function("f", 1).body([loop_("for", 2).body([jump_without_target()])])]);
 
@@ -770,7 +761,7 @@ mod r13_everything_else_is_neutral {
     }
 }
 
-mod r14_score_and_evidence {
+mod score_and_evidence {
     use super::*;
 
     #[test]
@@ -788,7 +779,6 @@ mod r14_score_and_evidence {
             .catch(4, [block([if_(5)])])
             .finally([block([if_(7)])])])]);
 
-        assert_scores(&outline, ["close @1: 5"]);
         assert_evidence(
             &outline,
             [
@@ -797,6 +787,28 @@ mod r14_score_and_evidence {
                 "5 structural +1 if",
                 "5 nesting +1 if (catch body 'catch')",
                 "7 structural +1 if",
+            ],
+        );
+        assert_scores(&outline, ["close @1: 5"]);
+    }
+}
+
+mod outlines_no_language_writes {
+    //! Outlines a correct language never produces. The scorer still answers them sensibly.
+
+    use super::*;
+
+    #[test]
+    fn locates_else_clause_without_keyword_of_its_own_at_its_conditional() {
+        let outline = file([function("f", 1).body([if_(2).elif(block([if_(3)]))])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 structural +1 if",
+                "2 hybrid +1 if",
+                "3 structural +1 if",
+                "3 nesting +1 if (else branch 'if')",
             ],
         );
     }

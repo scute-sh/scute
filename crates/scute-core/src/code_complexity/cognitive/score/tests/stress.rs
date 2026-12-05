@@ -23,7 +23,6 @@ fn nests_chained_ternaries_strictly() {
     let t1 = ternary(2).header([code()]).then([code()]).otherwise([t2]);
     let outline = file([function("label", 1).body([block([t1])])]);
 
-    assert_scores(&outline, ["label @1: 6"]);
     assert_evidence(
         &outline,
         [
@@ -34,6 +33,7 @@ fn nests_chained_ternaries_strictly() {
             "4 nesting +2 ? (ternary else-branch '?' › ternary else-branch '?')",
         ],
     );
+    assert_scores(&outline, ["label @1: 6"]);
 }
 
 #[test]
@@ -76,7 +76,6 @@ fn charges_switch_once_whatever_falls_through() {
         block([code()]),
     ])]);
 
-    assert_scores(&outline, ["route @1: 8"]);
     assert_evidence(
         &outline,
         [
@@ -89,6 +88,7 @@ fn charges_switch_once_whatever_falls_through() {
             "12 fundamental +1 goto done (label done)",
         ],
     );
+    assert_scores(&outline, ["route @1: 8"]);
 }
 
 #[test]
@@ -106,7 +106,6 @@ fn keeps_protected_and_finally_blocks_at_the_try_level() {
     )
     .finally([block([if_(7).header([code()]).then([block([closing])])])])])]);
 
-    assert_scores(&outline, ["close @1: 7"]);
     assert_evidence(
         &outline,
         [
@@ -119,6 +118,7 @@ fn keeps_protected_and_finally_blocks_at_the_try_level() {
             "9 nesting +1 catch (if branch 'if')",
         ],
     );
+    assert_scores(&outline, ["close @1: 7"]);
 }
 
 #[test]
@@ -138,7 +138,6 @@ fn nests_each_function_inside_a_function_and_no_grouping() {
             .body([block([block([code(), later]), local])])]),
     ])]);
 
-    assert_scores(&outline, ["outer @1: 7"]);
     assert_evidence(
         &outline,
         [
@@ -149,6 +148,7 @@ fn nests_each_function_inside_a_function_and_no_grouping() {
             "9 nesting +2 while (function body 'lambda' › function body 'function')",
         ],
     );
+    assert_scores(&outline, ["outer @1: 7"]);
 }
 
 #[test]
@@ -160,7 +160,6 @@ fn adds_no_level_for_a_function_in_a_groupings_role_inside_a_function() {
     ]);
     let outline = file([function("outer", 1).body([code(), middle, jump_without_target()])]);
 
-    assert_scores(&outline, ["outer @1: 2"]);
     assert_evidence(
         &outline,
         [
@@ -168,6 +167,7 @@ fn adds_no_level_for_a_function_in_a_groupings_role_inside_a_function() {
             "5 nesting +1 if (function body 'function')",
         ],
     );
+    assert_scores(&outline, ["outer @1: 2"]);
 }
 
 #[test]
@@ -187,7 +187,6 @@ fn charges_labelled_jumps_without_nesting() {
             .body([block([skip, hit])])])]);
     let outline = file([function("find", 1).body([code(), block([rows]), jump_without_target()])]);
 
-    assert_scores(&outline, ["find @1: 11"]);
     assert_evidence(
         &outline,
         [
@@ -202,6 +201,7 @@ fn charges_labelled_jumps_without_nesting() {
             "6 fundamental +1 break rows (label rows)",
         ],
     );
+    assert_scores(&outline, ["find @1: 11"]);
 }
 
 #[test]
@@ -227,7 +227,6 @@ fn charges_each_function_of_a_mutual_recursion_once() {
     )])]);
     let outline = file([is_even, is_odd]);
 
-    assert_scores(&outline, ["isEven @1: 2", "isOdd @4: 2"]);
     assert_function_evidence(
         &outline,
         "isEven",
@@ -244,6 +243,7 @@ fn charges_each_function_of_a_mutual_recursion_once() {
             "5 fundamental +1 isEven(…) (isOdd @4 > isEven @1 > isOdd @4)",
         ],
     );
+    assert_scores(&outline, ["isEven @1: 2", "isOdd @4: 2"]);
 }
 
 #[test]
@@ -262,15 +262,15 @@ fn charges_function_on_a_cycle_once_however_many_cycles_it_is_on() {
         function("z", 16).body([call(17, "x(…)").candidates(["x"])]),
     ]);
 
-    assert_scores(
-        &outline,
-        ["a @1: 1", "b @6: 1", "x @10: 1", "y @13: 1", "z @16: 1"],
-    );
     assert_function_evidence(&outline, "a", ["2 fundamental +1 a(…) (a @1 > a @1)"]);
     assert_function_evidence(
         &outline,
         "y",
         ["14 fundamental +1 z(…) (y @13 > z @16 > x @10 > y @13)"],
+    );
+    assert_scores(
+        &outline,
+        ["a @1: 1", "b @6: 1", "x @10: 1", "y @13: 1", "z @16: 1"],
     );
 }
 
@@ -292,7 +292,6 @@ fn scores_else_if_condition_at_the_chain_level_and_else_block_content_nested() {
     // S7
     let outline = pick(|clause| clause.else_block(5, [if_(6).header([code()]).then([block([])])]));
 
-    assert_scores(&outline, ["pick @1: 10"]);
     assert_evidence(
         &outline,
         [
@@ -307,6 +306,7 @@ fn scores_else_if_condition_at_the_chain_level_and_else_block_content_nested() {
             "6 nesting +2 if (loop body 'for' › else branch 'else')",
         ],
     );
+    assert_scores(&outline, ["pick @1: 10"]);
 }
 
 #[test]
@@ -418,8 +418,8 @@ fn charges_nothing_for_code_around_functions() {
         .body([if_(4).header([code()]).then([code()])]);
     let outline = file([conditional(1, "#if").then([level, trace])]);
 
-    assert_scores(&outline, ["trace @3: 1"]);
     assert_evidence(&outline, ["4 structural +1 if"]);
+    assert_scores(&outline, ["trace @3: 1"]);
 }
 
 #[test]
@@ -476,7 +476,6 @@ fn charges_else_of_a_loop_and_of_a_try_at_their_own_level() {
         );
     let outline = file([function("lookup", 1).body([search, load])]);
 
-    assert_scores(&outline, ["lookup @1: 9"]);
     assert_evidence(
         &outline,
         [
@@ -491,6 +490,7 @@ fn charges_else_of_a_loop_and_of_a_try_at_their_own_level() {
             "13 fundamental +1 or (disjunction)",
         ],
     );
+    assert_scores(&outline, ["lookup @1: 9"]);
 }
 
 #[test]
@@ -506,7 +506,6 @@ fn scores_comprehension_parts_as_the_loops_and_conditional_they_are() {
             .body([loop_("for", 4).header([code()]).body([filter])])]);
     let outline = file([function("positives", 1).body([block([comprehension])])]);
 
-    assert_scores(&outline, ["positives @1: 7"]);
     assert_evidence(
         &outline,
         [
@@ -518,6 +517,7 @@ fn scores_comprehension_parts_as_the_loops_and_conditional_they_are() {
             "5 fundamental +1 and (conjunction)",
         ],
     );
+    assert_scores(&outline, ["positives @1: 7"]);
 }
 
 #[test]
@@ -528,14 +528,6 @@ fn scores_each_test_of_a_suite_on_its_own_under_its_suite_path() {
         .first_string("cart")
         .holds(suite_members())]);
 
-    assert_scores(
-        &outline,
-        [
-            "describe 'cart' > beforeEach @4: 0",
-            "describe 'cart' > it 'adds an item' @7: 2",
-            "describe 'cart' > describe 'checkout' > it 'pays' @11: 3",
-        ],
-    );
     assert_function_evidence(
         &outline,
         "describe 'cart' > describe 'checkout' > it 'pays'",
@@ -543,6 +535,14 @@ fn scores_each_test_of_a_suite_on_its_own_under_its_suite_path() {
             "12 structural +1 for",
             "13 structural +1 if",
             "13 nesting +1 if (loop body 'for')",
+        ],
+    );
+    assert_scores(
+        &outline,
+        [
+            "describe 'cart' > beforeEach @4: 0",
+            "describe 'cart' > it 'adds an item' @7: 2",
+            "describe 'cart' > describe 'checkout' > it 'pays' @11: 3",
         ],
     );
 }

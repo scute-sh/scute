@@ -19,7 +19,6 @@ fn scores_sum_of_primes_at_7() {
         jump_without_target(),
     ])]);
 
-    assert_scores(&outline, ["sumOfPrimes @414: 7"]);
     assert_evidence(
         &outline,
         [
@@ -31,6 +30,7 @@ fn scores_sum_of_primes_at_7() {
             "419 fundamental +1 continue OUT (label OUT)",
         ],
     );
+    assert_scores(&outline, ["sumOfPrimes @414: 7"]);
 }
 
 #[test]
@@ -46,8 +46,8 @@ fn scores_get_words_at_1_whatever_its_cases_hold() {
         ])]),
     ]);
 
-    assert_scores(&outline, ["getWords @414: 1"]);
     assert_evidence(&outline, ["415 structural +1 switch"]);
+    assert_scores(&outline, ["getWords @414: 1"]);
 }
 
 #[test]
@@ -164,7 +164,6 @@ fn scores_my_method_at_9() {
     let outline =
         file([function("myMethod", 356).body([try_([protected, code()]).catch(363, [caught])])]);
 
-    assert_scores(&outline, ["myMethod @356: 9"]);
     assert_evidence(
         &outline,
         [
@@ -178,6 +177,7 @@ fn scores_my_method_at_9() {
             "364 nesting +1 if (catch body 'catch')",
         ],
     );
+    assert_scores(&outline, ["myMethod @356: 9"]);
 }
 
 #[test]
@@ -190,7 +190,6 @@ fn scores_my_method_2_at_2_through_its_lambda() {
             .body([block([if_(379).header([code()])])]),
     ])])]);
 
-    assert_scores(&outline, ["myMethod2 @377: 2"]);
     assert_evidence(
         &outline,
         [
@@ -198,6 +197,7 @@ fn scores_my_method_2_at_2_through_its_lambda() {
             "379 nesting +1 if (function body 'lambda')",
         ],
     );
+    assert_scores(&outline, ["myMethod2 @377: 2"]);
 }
 
 #[test]
@@ -213,7 +213,6 @@ fn scores_my_method_2_under_preprocessor_conditional_at_2_where_the_spec_publish
         ])])]),
     ]);
 
-    assert_scores(&outline, ["myMethod2 @385: 2"]);
     assert_evidence(
         &outline,
         [
@@ -221,6 +220,7 @@ fn scores_my_method_2_under_preprocessor_conditional_at_2_where_the_spec_publish
             "387 nesting +1 if (function body 'lambda')",
         ],
     );
+    assert_scores(&outline, ["myMethod2 @385: 2"]);
 }
 
 #[test]
@@ -240,7 +240,6 @@ fn scores_cobol_else_holding_only_an_if_as_else_if() {
         .else_written(530, "ELSE", [condition2]);
     let outline = file([function("paragraph", 528).body([condition1])]);
 
-    assert_scores(&outline, ["paragraph @528: 5"]);
     assert_evidence(
         &outline,
         [
@@ -251,6 +250,7 @@ fn scores_cobol_else_holding_only_an_if_as_else_if() {
             "536 nesting +1 IF (else-if branch 'ELSE IF')",
         ],
     );
+    assert_scores(&outline, ["paragraph @528: 5"]);
 }
 
 #[test]
@@ -261,8 +261,8 @@ fn scores_function_of_a_declarative_outer_function_on_its_own_at_depth_zero() {
         .body([if_(573).header([code()]).then([code()])]);
     let outline = file([grouping().holds([code(), my_fun])]);
 
-    assert_scores(&outline, ["bar.myFun @572: 1"]);
     assert_evidence(&outline, ["573 structural +1 if"]);
+    assert_scores(&outline, ["bar.myFun @572: 1"]);
 }
 
 #[test]
@@ -277,7 +277,6 @@ fn scores_non_declarative_outer_function_with_its_inner_function_one_level_deepe
         my_fun,
     ])]);
 
-    assert_scores(&outline, ["function @580: 3"]);
     assert_evidence(
         &outline,
         [
@@ -286,6 +285,7 @@ fn scores_non_declarative_outer_function_with_its_inner_function_one_level_deepe
             "587 nesting +1 if (function body 'function')",
         ],
     );
+    assert_scores(&outline, ["function @580: 3"]);
 }
 
 #[test]
@@ -314,20 +314,20 @@ fn scores_python_decorators_by_their_inner_functions() {
     ]);
     let outline = file([a_decorator, not_a_decorator, decorator_generator]);
 
-    assert_scores(
-        &outline,
-        [
-            "a_decorator > inner @614: 1",
-            "not_a_decorator @620: 2",
-            "decorator_generator > generator > decorator @630: 1",
-        ],
-    );
     assert_function_evidence(
         &outline,
         "not_a_decorator",
         [
             "623 structural +1 if",
             "623 nesting +1 if (function body 'function')",
+        ],
+    );
+    assert_scores(
+        &outline,
+        [
+            "a_decorator > inner @614: 1",
+            "not_a_decorator @620: 2",
+            "decorator_generator > generator > decorator @630: 1",
         ],
     );
 }
@@ -366,7 +366,6 @@ fn scores_overridden_symbol_from_at_19() {
             jump_without_target(),
         ])]);
 
-    assert_scores(&outline, ["overriddenSymbolFrom @701: 19"]);
     assert_evidence(
         &outline,
         [
@@ -385,6 +384,7 @@ fn scores_overridden_symbol_from_at_19() {
             "727 structural +1 if",
         ],
     );
+    assert_scores(&outline, ["overriddenSymbolFrom @701: 19"]);
 }
 
 #[test]
@@ -432,7 +432,6 @@ fn scores_add_version_at_35() {
                 .body([block([attempt])]),
         ])]);
 
-    assert_scores(&outline, ["addVersion @746: 35"]);
     assert_evidence(
         &outline,
         [
@@ -461,6 +460,7 @@ fn scores_add_version_at_35() {
             "788 nesting +1 catch (loop body 'while')",
         ],
     );
+    assert_scores(&outline, ["addVersion @746: 35"]);
 }
 
 #[test]
@@ -506,7 +506,6 @@ fn scores_to_regexp_at_20() {
         jump_without_target(),
     ])]);
 
-    assert_scores(&outline, ["toRegexp @806: 20"]);
     assert_evidence(
         &outline,
         [
@@ -529,6 +528,7 @@ fn scores_to_regexp_at_20() {
             "840 hybrid +1 else",
         ],
     );
+    assert_scores(&outline, ["toRegexp @806: 20"]);
 }
 
 #[test]
@@ -583,7 +583,6 @@ fn scores_save_at_20() {
             jump_without_target(),
         ])]);
 
-    assert_scores(&outline, ["save @861: 20"]);
     assert_evidence(
         &outline,
         [
@@ -604,4 +603,5 @@ fn scores_save_at_20() {
             "906 fundamental +1 && (conjunction)",
         ],
     );
+    assert_scores(&outline, ["save @861: 20"]);
 }
