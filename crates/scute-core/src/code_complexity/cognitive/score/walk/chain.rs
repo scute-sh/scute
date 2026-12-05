@@ -1,7 +1,7 @@
 //! Conditional chains: an `if`, its else-ifs and its else, read clause by clause.
 
 use super::{Walk, level};
-use crate::code_complexity::cognitive::kind::{ElsePart, Kind, Label};
+use crate::code_complexity::cognitive::kind::{Conditional, ElsePart, Kind, Label};
 use crate::code_complexity::cognitive::outline::{Element, ElementId, Mark};
 use crate::code_complexity::cognitive::score::evidence::{Increment, LevelKind};
 
@@ -14,21 +14,20 @@ pub(super) struct Clause<'o> {
 }
 
 impl<'o> Clause<'o> {
+    pub fn new(conditional: &'o Conditional<ElementId, Mark>, condition: &'o [ElementId]) -> Self {
+        Self {
+            keyword: &conditional.keyword,
+            condition,
+            then_branch: &conditional.then_branch,
+            else_part: conditional.else_part.as_ref(),
+        }
+    }
+
     fn of(element: &'o Element) -> Option<Self> {
-        let Kind::Conditional {
-            keyword,
-            then_branch,
-            else_part,
-        } = &element.kind
-        else {
+        let Kind::Conditional(conditional) = &element.kind else {
             return None;
         };
-        Some(Self {
-            keyword,
-            condition: &element.rest,
-            then_branch,
-            else_part: else_part.as_ref(),
-        })
+        Some(Self::new(conditional, &element.rest))
     }
 }
 

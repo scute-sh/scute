@@ -2,6 +2,7 @@ mod builder;
 mod depth;
 mod expect;
 mod names;
+mod paths;
 mod properties;
 mod rules;
 mod spec_examples;

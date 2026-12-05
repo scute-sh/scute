@@ -1,25 +1,26 @@
-//! Hand-built outlines. A `Node` is an element with its children inline, written in the
-//! same vocabulary as the outline; `file` flattens a tree of them into an `Outline`.
+//! Hand-built outlines. A `Node` is an element with its children inline, in the outline's own
+//! vocabulary, with calls naming their candidates by key. `file` flattens a tree of nodes into an
+//! `Outline`, resolving each key to the function it names.
 
 use std::collections::HashMap;
 
 use crate::code_complexity::cognitive::kind::{
-    Catch, Connective, ElseClause, ElsePart, Kind, Naming, Operator, PassedTo, Target,
+    Call, Catch, Conditional, Connective, ElseClause, ElsePart, Function, Grouping, Jump, Kind,
+    Logical, Loop, Naming, Neutral, Operator, PassedTo, Switch, Target, Ternary, Try,
 };
 use crate::code_complexity::cognitive::outline::{Element, ElementId, Mark, Outline, Position};
 
 #[derive(Debug, Clone)]
 pub struct Node {
-    pub(super) kind: Kind<Node, Mark>,
+    /// What the node is. A call names its candidates by key.
+    pub(super) kind: Kind<Node, String, Mark>,
     pub(super) rest: Vec<Node>,
     /// How calls name this function as their candidate.
     pub(super) key: Option<String>,
-    /// The keys of the functions this call may make run.
-    pub(super) candidates: Vec<String>,
 }
 
 /// How many columns a line holds. Marks sort by line, then column.
-const COLUMNS_PER_LINE: u32 = 1_000;
+pub const COLUMNS_PER_LINE: u32 = 1_000;
 
 /// Where a mark is written: a line, or a line and a column when several marks share a line.
 #[derive(Debug, Clone, Copy)]
@@ -48,19 +49,18 @@ pub fn mark(at: impl Into<At>, label: &str) -> Mark {
     );
     Mark {
         at: Position {
-            byte: (line * COLUMNS_PER_LINE + column) as usize,
+            byte: line as usize * COLUMNS_PER_LINE as usize + column as usize,
             line,
         },
         label: label.to_owned().into(),
     }
 }
 
-fn node(kind: Kind<Node, Mark>) -> Node {
+fn node(kind: Kind<Node, String, Mark>) -> Node {
     Node {
         kind,
         rest: vec![],
         key: None,
-        candidates: vec![],
     }
 }
 
@@ -69,9 +69,14 @@ pub fn code() -> Node {
     block([])
 }
 
-/// Neutral code holding `nodes`: a block, a `try`, a label, a negation.
+/// Neutral code holding `nodes`: a block, a `try`, a label.
 pub fn block(nodes: impl IntoIterator<Item = Node>) -> Node {
-    node(Kind::Neutral { parts: vec![] }).with_rest(nodes)
+    node(Kind::Neutral(Neutral { parts: vec![] })).with_rest(nodes)
+}
+
+/// `!(…)`: a negation is neutral code, so what it negates is one operand.
+pub fn negation(inner: Node) -> Node {
+    block([parens(inner)])
 }
 
 /// `return`, `throw`, a plain `break`. The outline has no kind for a jump without a target, so
@@ -82,21 +87,22 @@ pub fn jump_without_target() -> Node {
 
 /// Neutral code that claims `parts` explicitly instead of leaving them as its plain code.
 pub fn neutral_claiming(parts: impl IntoIterator<Item = Node>) -> Node {
-    node(Kind::Neutral {
+    node(Kind::Neutral(Neutral {
         parts: parts.into_iter().collect(),
-    })
+    }))
 }
 
-pub fn function(name: &str, line: u32) -> Node {
-    node(Kind::Function {
-        mark: mark(line, "function"),
+/// A function declared `name`, keyed by its name.
+pub fn function(name: &str, at: impl Into<At> + Copy) -> Node {
+    node(Kind::Function(Function {
+        mark: mark(at, "function"),
         naming: Naming {
-            declared: Some(mark(line, name)),
+            declared: Some(mark(at, name)),
             ..Naming::default()
         },
         header: vec![],
         body: vec![],
-    })
+    }))
     .key(name)
 }
 
@@ -112,29 +118,29 @@ pub fn arrow(at: impl Into<At>) -> Node {
 
 /// A function with no declared name, labelled `label`.
 pub fn anonymous(at: impl Into<At>, label: &str) -> Node {
-    node(Kind::Function {
+    node(Kind::Function(Function {
         mark: mark(at, label),
         naming: Naming::default(),
         header: vec![],
         body: vec![],
-    })
+    }))
 }
 
 /// A grouping declared `name`: a class, a module, a namespace.
-pub fn named_grouping(name: &str, line: u32) -> Node {
-    node(Kind::Grouping {
+pub fn named_grouping(name: &str, at: impl Into<At>) -> Node {
+    node(Kind::Grouping(Grouping {
         naming: Naming {
-            declared: Some(mark(line, name)),
+            declared: Some(mark(at, name)),
             ..Naming::default()
         },
-    })
+    }))
 }
 
 /// A grouping with no name, such as a function in a grouping's role that nothing names.
 pub fn grouping() -> Node {
-    node(Kind::Grouping {
+    node(Kind::Grouping(Grouping {
         naming: Naming::default(),
-    })
+    }))
 }
 
 pub fn if_(at: impl Into<At>) -> Node {
@@ -143,70 +149,70 @@ pub fn if_(at: impl Into<At>) -> Node {
 
 /// A conditional spelled `keyword`: `if`, `elif`, `IF`, `unless`.
 pub fn conditional(at: impl Into<At>, keyword: &str) -> Node {
-    node(Kind::Conditional {
+    node(Kind::Conditional(Conditional {
         keyword: mark(at, keyword),
         then_branch: vec![],
         else_part: None,
-    })
+    }))
 }
 
 /// A conditional expression, located at its `?`.
 pub fn ternary(at: impl Into<At>) -> Node {
-    node(Kind::Ternary {
+    node(Kind::Ternary(Ternary {
         operator: mark(at, "?"),
         then_branch: vec![],
         else_branch: vec![],
-    })
+    }))
 }
 
 pub fn switch(at: impl Into<At>) -> Node {
-    node(Kind::Switch {
+    node(Kind::Switch(Switch {
         keyword: mark(at, "switch"),
         cases: vec![],
-    })
+    }))
 }
 
 /// A loop spelled `keyword`: `for`, `while`, `do`.
-pub fn loop_(keyword: &str, at: impl Into<At>) -> Node {
-    node(Kind::Loop {
+pub fn loop_(at: impl Into<At>, keyword: &str) -> Node {
+    node(Kind::Loop(Loop {
         keyword: mark(at, keyword),
         body: vec![],
         else_clause: None,
-    })
+    }))
 }
 
 /// A `try` protecting `nodes`.
 pub fn try_(nodes: impl IntoIterator<Item = Node>) -> Node {
-    node(Kind::Try {
+    node(Kind::Try(Try {
         catches: vec![],
         else_clause: None,
-    })
+    }))
     .with_rest(nodes)
 }
 
 /// A jump spelled `label` that names `target`: `continue OUT`, `break done`.
 pub fn jump_to_label(at: impl Into<At>, label: &str, target: &str) -> Node {
-    node(Kind::Jump {
+    node(Kind::Jump(Jump {
         keyword: mark(at, label),
         target: Target::Label(target.to_owned()),
-    })
+    }))
 }
 
 /// A jump spelled `label` that names a number of levels: `break 2`.
 pub fn jump_by_levels(at: impl Into<At>, label: &str, levels: u32) -> Node {
-    node(Kind::Jump {
+    node(Kind::Jump(Jump {
         keyword: mark(at, label),
         target: Target::Levels(levels),
-    })
+    }))
 }
 
 /// A point where code makes a function run, labelled like `walk(…)`. Its candidates are given
 /// with `candidates`.
 pub fn call(at: impl Into<At>, label: &str) -> Node {
-    node(Kind::Call {
+    node(Kind::Call(Call {
         mark: mark(at, label),
         candidates: vec![],
-    })
+    }))
 }
 
 /// Binary logical operators in one element, with their operands.
@@ -214,26 +220,47 @@ pub fn logical(
     operators: impl IntoIterator<Item = Operator<Mark>>,
     operands: impl IntoIterator<Item = Node>,
 ) -> Node {
-    node(Kind::Logical {
+    node(Kind::Logical(Logical {
         operators: operators.into_iter().collect(),
-    })
+    }))
     .with_rest(operands)
 }
 
+/// One operator between two plain operands.
+pub fn pair(operator: Operator<Mark>) -> Node {
+    logical([operator], [code(), code()])
+}
+
+/// Operators read left to right, each joining the expression so far with one more operand.
+pub fn operators<const N: usize>(operators: [Operator<Mark>; N]) -> Node {
+    operators
+        .into_iter()
+        .fold(code(), |left, operator| logical([operator], [left, code()]))
+}
+
 pub fn and(at: impl Into<At>) -> Operator<Mark> {
-    operator(at, "&&", Connective::Conjunction)
+    conjunction_spelled(at, "&&")
 }
 
 pub fn or(at: impl Into<At>) -> Operator<Mark> {
-    operator(at, "||", Connective::Disjunction)
+    disjunction_spelled(at, "||")
 }
 
 pub fn xor(at: impl Into<At>) -> Operator<Mark> {
     operator(at, "^", Connective::ExclusiveOr)
 }
 
-/// An operator spelled `label`, such as `and` or a boolean `&`.
-pub fn operator(at: impl Into<At>, label: &str, connective: Connective) -> Operator<Mark> {
+/// A conjunction spelled `label`: `and`, a boolean `&`.
+pub fn conjunction_spelled(at: impl Into<At>, label: &str) -> Operator<Mark> {
+    operator(at, label, Connective::Conjunction)
+}
+
+/// A disjunction spelled `label`: `or`, a boolean `|`.
+pub fn disjunction_spelled(at: impl Into<At>, label: &str) -> Operator<Mark> {
+    operator(at, label, Connective::Disjunction)
+}
+
+fn operator(at: impl Into<At>, label: &str, connective: Connective) -> Operator<Mark> {
     Operator {
         mark: mark(at, label),
         connective,
@@ -297,7 +324,7 @@ impl Node {
 
     fn naming(&mut self) -> &mut Naming<Mark> {
         match &mut self.kind {
-            Kind::Function { naming, .. } | Kind::Grouping { naming } => naming,
+            Kind::Function(Function { naming, .. }) | Kind::Grouping(Grouping { naming }) => naming,
             other => panic!("{other:?} has no naming facts"),
         }
     }
@@ -310,13 +337,12 @@ impl Node {
 
     /// The functions this call may make run, by key.
     pub fn candidates<K: AsRef<str>>(mut self, keys: impl IntoIterator<Item = K>) -> Self {
-        assert!(
-            matches!(self.kind, Kind::Call { .. }),
-            "{:?} has no candidates",
-            self.kind
-        );
-        self.candidates
-            .extend(keys.into_iter().map(|key| key.as_ref().to_owned()));
+        match &mut self.kind {
+            Kind::Call(call) => call
+                .candidates
+                .extend(keys.into_iter().map(|key| key.as_ref().to_owned())),
+            other => panic!("{other:?} has no candidates"),
+        }
         self
     }
 
@@ -325,11 +351,11 @@ impl Node {
         assert!(
             matches!(
                 self.kind,
-                Kind::Function { .. }
-                    | Kind::Conditional { .. }
-                    | Kind::Ternary { .. }
-                    | Kind::Switch { .. }
-                    | Kind::Loop { .. }
+                Kind::Function(_)
+                    | Kind::Conditional(_)
+                    | Kind::Ternary(_)
+                    | Kind::Switch(_)
+                    | Kind::Loop(_)
             ),
             "{:?} has no header",
             self.kind
@@ -340,7 +366,7 @@ impl Node {
     /// What a grouping holds, at its own level.
     pub fn holds(self, nodes: impl IntoIterator<Item = Node>) -> Self {
         assert!(
-            matches!(self.kind, Kind::Grouping { .. }),
+            matches!(self.kind, Kind::Grouping(_)),
             "{:?} holds nothing",
             self.kind
         );
@@ -350,7 +376,7 @@ impl Node {
     /// What a jump carries, such as the value of a `break`.
     pub fn carrying(self, nodes: impl IntoIterator<Item = Node>) -> Self {
         assert!(
-            matches!(self.kind, Kind::Jump { .. }),
+            matches!(self.kind, Kind::Jump(_)),
             "{:?} carries nothing",
             self.kind
         );
@@ -363,12 +389,11 @@ impl Node {
         self
     }
 
-    /// A conditional's then-branch.
+    /// A conditional's or a ternary's then-branch.
     pub fn then(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
         match &mut self.kind {
-            Kind::Conditional { then_branch, .. } | Kind::Ternary { then_branch, .. } => {
-                then_branch.extend(nodes);
-            }
+            Kind::Conditional(Conditional { then_branch, .. })
+            | Kind::Ternary(Ternary { then_branch, .. }) => then_branch.extend(nodes),
             other => panic!("{other:?} has no then-branch"),
         }
         self
@@ -411,8 +436,8 @@ impl Node {
 
     fn else_part(mut self, keyword: Option<Mark>, is_block: bool, content: Vec<Node>) -> Self {
         match &mut self.kind {
-            Kind::Conditional { else_part, .. } => {
-                *else_part = Some(ElsePart {
+            Kind::Conditional(conditional) => {
+                conditional.else_part = Some(ElsePart {
                     keyword,
                     is_block,
                     content,
@@ -426,7 +451,7 @@ impl Node {
     /// A ternary's else-branch.
     pub fn otherwise(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
         match &mut self.kind {
-            Kind::Ternary { else_branch, .. } => else_branch.extend(nodes),
+            Kind::Ternary(ternary) => ternary.else_branch.extend(nodes),
             other => panic!("{other:?} has no else-branch"),
         }
         self
@@ -435,15 +460,15 @@ impl Node {
     /// A switch's cases.
     pub fn cases(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
         match &mut self.kind {
-            Kind::Switch { cases, .. } => cases.extend(nodes),
+            Kind::Switch(switch) => switch.cases.extend(nodes),
             other => panic!("{other:?} has no cases"),
         }
         self
     }
 
     /// A catch clause of a `try`, holding `body`.
-    pub fn catch(self, line: u32, body: impl IntoIterator<Item = Node>) -> Self {
-        self.catch_written(line, "catch", body)
+    pub fn catch(self, at: impl Into<At>, body: impl IntoIterator<Item = Node>) -> Self {
+        self.catch_written(at, "catch", body)
     }
 
     /// A catch clause spelled `keyword` (`except`), holding `body`.
@@ -454,7 +479,7 @@ impl Node {
         body: impl IntoIterator<Item = Node>,
     ) -> Self {
         match &mut self.kind {
-            Kind::Try { catches, .. } => catches.push(Catch {
+            Kind::Try(a_try) => a_try.catches.push(Catch {
                 keyword: mark(at, keyword),
                 body: body.into_iter().collect(),
             }),
@@ -466,7 +491,7 @@ impl Node {
     /// A `try`'s `finally` block: plain code at the `try`'s level.
     pub fn finally(self, nodes: impl IntoIterator<Item = Node>) -> Self {
         assert!(
-            matches!(self.kind, Kind::Try { .. }),
+            matches!(self.kind, Kind::Try(_)),
             "{:?} has no finally block",
             self.kind
         );
@@ -474,13 +499,19 @@ impl Node {
     }
 
     /// The `else` of a loop or a `try`, holding `branch`.
-    pub fn else_clause(mut self, line: u32, branch: impl IntoIterator<Item = Node>) -> Self {
+    pub fn else_clause(
+        mut self,
+        at: impl Into<At>,
+        branch: impl IntoIterator<Item = Node>,
+    ) -> Self {
         let clause = Some(ElseClause {
-            keyword: mark(line, "else"),
-            branch: branch.into_iter().collect(),
+            keyword: mark(at, "else"),
+            body: branch.into_iter().collect(),
         });
         match &mut self.kind {
-            Kind::Loop { else_clause, .. } | Kind::Try { else_clause, .. } => *else_clause = clause,
+            Kind::Loop(Loop { else_clause, .. }) | Kind::Try(Try { else_clause, .. }) => {
+                *else_clause = clause;
+            }
             other => panic!("{other:?} has no else clause"),
         }
         self
@@ -489,7 +520,7 @@ impl Node {
     /// Header parts a function claims, such as decorators its grammar writes before it.
     pub fn claimed_header(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
         match &mut self.kind {
-            Kind::Function { header, .. } => header.extend(nodes),
+            Kind::Function(function) => function.header.extend(nodes),
             other => panic!("{other:?} claims no header"),
         }
         self
@@ -507,63 +538,56 @@ impl Node {
     /// A function's or a loop's body.
     pub fn body(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
         match &mut self.kind {
-            Kind::Function { body, .. } | Kind::Loop { body, .. } => body.extend(nodes),
+            Kind::Function(Function { body, .. }) | Kind::Loop(Loop { body, .. }) => {
+                body.extend(nodes);
+            }
             other => panic!("{other:?} has no body"),
         }
         self
     }
 }
 
+/// The outline of a file holding `items`. Each candidate key resolves to the one function it
+/// names.
 pub fn file(items: impl IntoIterator<Item = Node>) -> Outline {
     let mut flattening = Flattening::default();
     let root = flattening.add(block(items));
-    flattening.resolve_candidates();
-    Outline {
-        elements: flattening.elements,
-        root,
-    }
+    let functions = flattening.functions;
+    let elements = flattening
+        .elements
+        .into_iter()
+        .map(|(kind, rest)| Element {
+            kind: kind.map_references(|key| resolve(&functions, &key)),
+            rest,
+        })
+        .collect();
+    Outline { elements, root }
 }
 
-/// Turns nodes into elements, children first, then points each call at the functions its
-/// candidate keys name.
+/// Elements with their candidates still named by key, children first.
 #[derive(Default)]
 struct Flattening {
-    elements: Vec<Element>,
+    elements: Vec<(Kind<ElementId, String, Mark>, Vec<ElementId>)>,
     functions: HashMap<String, Vec<ElementId>>,
-    calls: Vec<(usize, Vec<String>)>,
 }
 
 impl Flattening {
     fn add(&mut self, node: Node) -> ElementId {
-        let (kind, _) = node.kind.map_parts(|part| self.add(part));
+        let kind = node.kind.map_parts(|part| self.add(part));
         let rest = node.rest.into_iter().map(|part| self.add(part)).collect();
-        self.elements.push(Element { kind, rest });
-        let index = self.elements.len() - 1;
+        self.elements.push((kind, rest));
+        let id = ElementId::new(self.elements.len() - 1);
         if let Some(key) = node.key {
-            self.functions
-                .entry(key)
-                .or_default()
-                .push(ElementId::new(index));
+            self.functions.entry(key).or_default().push(id);
         }
-        if !node.candidates.is_empty() {
-            self.calls.push((index, node.candidates));
-        }
-        ElementId::new(index)
+        id
     }
+}
 
-    fn resolve_candidates(&mut self) {
-        for (call, keys) in std::mem::take(&mut self.calls) {
-            let Kind::Call { candidates, .. } = &mut self.elements[call].kind else {
-                panic!("only a call has candidates");
-            };
-            *candidates = keys
-                .iter()
-                .map(|key| match self.functions.get(key).map(Vec::as_slice) {
-                    Some([function]) => *function,
-                    Some(_) => panic!("several functions keyed {key}: give each a .key(…)"),
-                    None => panic!("no function keyed {key}"),
-                })
-                .collect();
-        }
+fn resolve(functions: &HashMap<String, Vec<ElementId>>, key: &str) -> ElementId {
+    match functions.get(key).map(Vec::as_slice) {
+        Some([function]) => *function,
+        Some(_) => panic!("several functions keyed {key}: give each a .key(…)"),
+        None => panic!("no function keyed {key}"),
     }
 }

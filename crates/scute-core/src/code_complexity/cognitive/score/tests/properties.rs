@@ -9,6 +9,7 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 
 use super::builder::*;
+use super::paths::{Path, Slot, element_at, elements, for_each_node, region_at, regions};
 use crate::code_complexity::cognitive::kind::{Kind, Operator};
 use crate::code_complexity::cognitive::outline::Mark;
 use crate::code_complexity::cognitive::score::{Evidence, FunctionScore, Increment, score};
@@ -20,7 +21,11 @@ proptest! {
         pick in any::<Index>(),
     ) {
         let mut wrapped = items.clone();
-        let code_regions = regions(&mut wrapped, |kind| kind == Region::Code);
+        let code_regions: Vec<Path> = regions(&wrapped)
+            .into_iter()
+            .filter(|(slot, _)| *slot == Slot::Code)
+            .map(|(_, path)| path)
+            .collect();
 
         let region = region_at(&mut wrapped, pick.get::<Path>(&code_regions));
         let code = std::mem::take(region);
@@ -34,7 +39,7 @@ proptest! {
         items in file_items("f"),
         pick in any::<Index>(),
     ) {
-        let wrapped = change_one(&items, pick, |kind, _| kind != Region::ElsePart, parenthesize);
+        let wrapped = change_one(&items, pick, |slot, _| slot != Slot::ElsePart, parenthesize);
 
         prop_assert_eq!(score(&file(wrapped.expect("every file holds code"))), score(&file(items)));
     }
@@ -44,7 +49,7 @@ proptest! {
         items in file_items("f"),
         pick in any::<Index>(),
     ) {
-        let wrapped = change_one(&items, pick, |kind, _| kind == Region::Operands, parenthesize);
+        let wrapped = change_one(&items, pick, |slot, _| slot == Slot::Operands, parenthesize);
         prop_assume!(wrapped.is_some());
 
         prop_assert_eq!(score(&file(wrapped.expect("an operand"))), score(&file(items)));
@@ -55,8 +60,8 @@ proptest! {
         items in file_items("f"),
         pick in any::<Index>(),
     ) {
-        let grouping_parentheses = |kind, node: &Node| {
-            kind != Region::ElsePart && matches!(node.kind, Kind::Parentheses) && node.rest.len() == 1
+        let grouping_parentheses = |slot, node: &Node| {
+            slot != Slot::ElsePart && matches!(node.kind, Kind::Parentheses) && node.rest.len() == 1
         };
         let unwrapped = change_one(&items, pick, grouping_parentheses, |element| {
             *element = element.rest.pop().expect("parentheses around one element");
@@ -72,11 +77,11 @@ proptest! {
         pick in any::<Index>(),
     ) {
         let several_operators = |_, node: &Node| {
-            matches!(&node.kind, Kind::Logical { operators } if operators.len() > 1 && written_apart(operators))
+            matches!(&node.kind, Kind::Logical(logical) if logical.operators.len() > 1 && written_apart(&logical.operators))
         };
         let reordered = change_one(&items, pick, several_operators, |element| {
-            if let Kind::Logical { operators } = &mut element.kind {
-                operators.reverse();
+            if let Kind::Logical(logical) = &mut element.kind {
+                logical.operators.reverse();
             }
         });
         prop_assume!(reordered.is_some());
@@ -89,7 +94,7 @@ proptest! {
         items in file_items("f"),
         pick in any::<Index>(),
     ) {
-        let k = pick_top_level(&items, pick, |node| matches!(node.kind, Kind::Function { .. }));
+        let k = pick_top_level(&items, pick, |node| matches!(node.kind, Kind::Function(_)));
         prop_assume!(k.is_some());
         let mut grouped = items.clone();
 
@@ -104,7 +109,7 @@ proptest! {
         items in file_items("f"),
         pick in any::<Index>(),
     ) {
-        let k = pick_top_level(&items, pick, |node| matches!(node.kind, Kind::Grouping { .. }));
+        let k = pick_top_level(&items, pick, |node| matches!(node.kind, Kind::Grouping(_)));
         prop_assume!(k.is_some());
         let mut released = items.clone();
 
@@ -151,7 +156,7 @@ proptest! {
         line in line(),
     ) {
         let k = pick_top_level(&items, pick, |node| {
-            matches!(&node.kind, Kind::Function { naming, .. } if naming.declared.is_some())
+            matches!(&node.kind, Kind::Function(function) if function.naming.declared.is_some())
         });
         prop_assume!(k.is_some());
         let mut changed = items.clone();
@@ -303,7 +308,7 @@ fn switches(inner: &BoxedStrategy<Node>) -> impl Strategy<Value = Node> + use<> 
 fn loops(inner: &BoxedStrategy<Node>) -> impl Strategy<Value = Node> + use<> {
     let otherwise = option::of((line(), many(inner)));
     (line(), many(inner), many(inner), otherwise).prop_map(|(line, header, body, otherwise)| {
-        let a_loop = loop_("for", line).header(header).body(body);
+        let a_loop = loop_(line, "for").header(header).body(body);
         match otherwise {
             Some((line, branch)) => a_loop.else_clause(line, branch),
             None => a_loop,
@@ -401,17 +406,23 @@ fn line() -> impl Strategy<Value = u32> {
 fn link_calls(items: &mut [Node], prefix: &str) {
     let mut keys = vec![];
     for_each_node(items, &mut |node| {
-        if matches!(node.kind, Kind::Function { .. }) {
+        if matches!(node.kind, Kind::Function(_)) {
             let nested = format!("{prefix}n{}", keys.len());
             keys.push(node.key.get_or_insert(nested).clone());
         }
     });
     for_each_node(items, &mut |node| {
-        for candidate in &mut node.candidates {
-            let slot: usize = candidate.parse().expect("a generated candidate is a slot");
-            candidate.clone_from(&keys[slot % keys.len()]);
+        if let Kind::Call(call) = &mut node.kind {
+            call.candidates
+                .iter_mut()
+                .for_each(|slot| resolve_slot(slot, &keys));
         }
     });
+}
+
+fn resolve_slot(slot: &mut String, keys: &[String]) {
+    let index: usize = slot.parse().expect("a generated candidate is a slot");
+    slot.clone_from(&keys[index % keys.len()]);
 }
 
 /// True when no two operators share a position, as no two tokens of a source do.
@@ -424,9 +435,11 @@ fn written_apart(operators: &[Operator<Mark>]) -> bool {
 }
 
 fn forget_ambiguous_candidates(node: &mut Node) {
-    let distinct: HashSet<&String> = node.candidates.iter().collect();
-    if distinct.len() > 1 {
-        node.candidates.clear();
+    if let Kind::Call(call) = &mut node.kind {
+        let distinct: HashSet<&String> = call.candidates.iter().collect();
+        if distinct.len() > 1 {
+            call.candidates.clear();
+        }
     }
 }
 
@@ -440,7 +453,7 @@ fn pick_top_level(items: &[Node], pick: Index, keep: impl Fn(&Node) -> bool) -> 
 fn change_one(
     items: &[Node],
     pick: Index,
-    keep: impl Fn(Region, &Node) -> bool,
+    keep: impl Fn(Slot, &Node) -> bool,
     change: impl FnOnce(&mut Node),
 ) -> Option<Vec<Node>> {
     let mut changed = items.to_vec();
@@ -462,150 +475,4 @@ fn unnamed(scores: &[FunctionScore]) -> Vec<(u32, u32, Vec<Evidence>)> {
         .iter()
         .map(|s| (s.line, s.score, s.evidence.clone()))
         .collect()
-}
-
-/// What a region of an outline holds, which decides what wrapping it may change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Region {
-    /// Code, which neutral code may wrap without changing a score.
-    Code,
-    /// A logical expression's operands, or what parentheses group. Neutral code around them
-    /// would split the expression.
-    Operands,
-    /// An else part's content. Anything around a lone conditional there keeps it from joining
-    /// the chain as an else-if.
-    ElsePart,
-}
-
-/// Where a region sits: for each step down, a node's index in its region and the index of the
-/// region among that node's.
-type Path = Vec<(usize, usize)>;
-
-fn regions(items: &mut [Node], keep: impl Fn(Region) -> bool) -> Vec<Path> {
-    all_regions(items)
-        .into_iter()
-        .filter(|(kind, _)| keep(*kind))
-        .map(|(_, path)| path)
-        .collect()
-}
-
-fn elements(items: &mut Vec<Node>, keep: impl Fn(Region, &Node) -> bool) -> Vec<(Path, usize)> {
-    let mut found = vec![];
-    for (kind, path) in all_regions(items) {
-        let region = region_at(items, &path);
-        found.extend(
-            (0..region.len())
-                .filter(|&i| keep(kind, &region[i]))
-                .map(|i| (path.clone(), i)),
-        );
-    }
-    found
-}
-
-/// Every region of `items`, the file's own first.
-fn all_regions(items: &mut [Node]) -> Vec<(Region, Path)> {
-    let mut found = vec![(Region::Code, vec![])];
-    collect_regions(items, &mut vec![], &mut found);
-    found
-}
-
-fn collect_regions(region: &mut [Node], path: &mut Path, found: &mut Vec<(Region, Path)>) {
-    for (n, node) in region.iter_mut().enumerate() {
-        for (r, (kind, inner)) in regions_of(node).into_iter().enumerate() {
-            path.push((n, r));
-            found.push((kind, path.clone()));
-            collect_regions(inner, path, found);
-            path.pop();
-        }
-    }
-}
-
-fn region_at<'a>(items: &'a mut Vec<Node>, path: &[(usize, usize)]) -> &'a mut Vec<Node> {
-    path.iter().fold(items, |region, &(n, r)| {
-        regions_of(&mut region[n])
-            .into_iter()
-            .nth(r)
-            .expect("a region on the path")
-            .1
-    })
-}
-
-fn element_at<'a>(items: &'a mut Vec<Node>, (path, index): &(Path, usize)) -> &'a mut Node {
-    &mut region_at(items, path)[*index]
-}
-
-fn for_each_node(region: &mut [Node], visit: &mut impl FnMut(&mut Node)) {
-    for node in region {
-        visit(node);
-        for (_, inner) in regions_of(node) {
-            for_each_node(inner, visit);
-        }
-    }
-}
-
-/// Every region of a node, slot by slot, then its plain code.
-fn regions_of(node: &mut Node) -> Vec<(Region, &mut Vec<Node>)> {
-    let plain = match node.kind {
-        Kind::Logical { .. } | Kind::Parentheses => Region::Operands,
-        _ => Region::Code,
-    };
-    let mut regions: Vec<(Region, &mut Vec<Node>)> = match &mut node.kind {
-        Kind::Function {
-            mark: _,
-            naming: _,
-            header,
-            body,
-        } => vec![(Region::Code, header), (Region::Code, body)],
-        Kind::Conditional {
-            keyword: _,
-            then_branch,
-            else_part,
-        } => std::iter::once((Region::Code, then_branch))
-            .chain(
-                else_part
-                    .as_mut()
-                    .map(|part| (Region::ElsePart, &mut part.content)),
-            )
-            .collect(),
-        Kind::Ternary {
-            operator: _,
-            then_branch,
-            else_branch,
-        } => vec![(Region::Code, then_branch), (Region::Code, else_branch)],
-        Kind::Switch {
-            keyword: _,
-            cases: region,
-        }
-        | Kind::Neutral { parts: region } => vec![(Region::Code, region)],
-        Kind::Loop {
-            keyword: _,
-            body,
-            else_clause,
-        } => std::iter::once(body)
-            .chain(else_clause.as_mut().map(|clause| &mut clause.branch))
-            .map(|region| (Region::Code, region))
-            .collect(),
-        Kind::Try {
-            catches,
-            else_clause,
-        } => catches
-            .iter_mut()
-            .map(|catch| &mut catch.body)
-            .chain(else_clause.as_mut().map(|clause| &mut clause.branch))
-            .map(|region| (Region::Code, region))
-            .collect(),
-        Kind::Grouping { naming: _ }
-        | Kind::Logical { operators: _ }
-        | Kind::Parentheses
-        | Kind::Jump {
-            keyword: _,
-            target: _,
-        }
-        | Kind::Call {
-            mark: _,
-            candidates: _,
-        } => vec![],
-    };
-    regions.push((plain, &mut node.rest));
-    regions
 }

@@ -7,16 +7,14 @@ use test_case::test_case;
 
 use super::builder::*;
 use super::expect::*;
-use crate::code_complexity::cognitive::kind::Operator;
-use crate::code_complexity::cognitive::outline::Mark;
 
 #[test]
 fn scores_the_spec_sum_of_primes_example_at_7() {
     // The `OUT:` label is neutral code.
     let outline = file([function("sumOfPrimes", 1).body([
         code(),
-        block([loop_("for", 3).header([code()]).body([block([
-            loop_("for", 4).header([code()]).body([block([if_(5)
+        block([loop_(3, "for").header([code()]).body([block([
+            loop_(4, "for").header([code()]).body([block([if_(5)
                 .header([code()])
                 .then([block([jump_to_label(6, "continue OUT", "OUT")])])])]),
             code(),
@@ -90,13 +88,6 @@ fn scores_the_spec_operator_pairs_one_per_run(expression: Node, expected: u32) {
     assert_scores(&outline, [format!("f @1: {expected}").as_str()]);
 }
 
-/// Operators read left to right, each joining the expression so far with one more operand.
-fn operators<const N: usize>(operators: [Operator<Mark>; N]) -> Node {
-    operators
-        .into_iter()
-        .fold(code(), |left, operator| logical([operator], [left, code()]))
-}
-
 #[test]
 fn scores_the_spec_mixed_operators_example_one_run_per_line() {
     // if (a && b && c || d || e && f)
@@ -142,9 +133,9 @@ fn scores_the_spec_negation_example_as_one_operand_with_runs_of_its_own() {
 #[test]
 fn scores_the_spec_my_method_example_at_9() {
     // The `try` is neutral and the `|` of the caught types is a type union.
-    let protected = block([if_(3).header([code()]).then([block([loop_("for", 4)
+    let protected = block([if_(3).header([code()]).then([block([loop_(4, "for")
         .header([code(), code(), code()])
-        .body([block([loop_("while", 5)
+        .body([block([loop_(5, "while")
             .header([code()])
             .body([block([])])])])])])]);
     let caught = block([if_(9).header([code()]).then([block([])])]);
@@ -347,7 +338,7 @@ fn scores_the_spec_overridden_symbol_from_example_at_19() {
                 .then([block([jump_without_target()])]),
             code(),
             code(),
-            loop_("for", 8)
+            loop_(8, "for")
                 .header([code(), code()])
                 .body([block([method_kind])]),
             if_(27)
@@ -381,7 +372,7 @@ fn scores_the_spec_overridden_symbol_from_example_at_19() {
 fn scores_the_spec_add_version_example_at_35() {
     // `try`, `synchronized`, `break` and every `throw` are neutral.
     let throws = || block([jump_without_target()]);
-    let versions = loop_("for", 12)
+    let versions = loop_(12, "for")
         .header([code(), code(), code()])
         .body([block([
             code(),
@@ -417,7 +408,7 @@ fn scores_the_spec_add_version_example_at_35() {
         .header([code(), code(), code()])
         .body([
             code(),
-            loop_("while", 4).header([code()]).body([block([attempt])]),
+            loop_(4, "while").header([code()]).body([block([attempt])]),
         ])]);
 
     assert_evidence(
@@ -487,7 +478,7 @@ fn scores_the_spec_to_regexp_example_at_20() {
         code(),
         code(),
         block([leading]),
-        loop_("while", 10)
+        loop_(10, "while")
             .header([code()])
             .body([block([code(), character, code()])]),
         code(),

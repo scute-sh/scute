@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::code_complexity::cognitive::kind::{Kind, Naming, PassedTo};
+use crate::code_complexity::cognitive::kind::{Function, Grouping, Kind, Naming, PassedTo};
 use crate::code_complexity::cognitive::outline::{ElementId, FunctionId, Mark, Outline};
 
 #[derive(Default)]
@@ -100,12 +100,12 @@ impl FunctionNames {
     fn name(
         &mut self,
         id: ElementId,
-        kind: &Kind<ElementId, Mark>,
+        kind: &Kind<ElementId, FunctionId, Mark>,
         enclosed: bool,
         path: &mut Vec<String>,
     ) -> bool {
         match kind {
-            Kind::Function { mark, naming, .. } => {
+            Kind::Function(Function { mark, naming, .. }) => {
                 let own = own_name(naming).unwrap_or_else(|| Name::of(mark));
                 let reported = (!enclosed).then(|| reported_name(path, &own.text));
                 self.functions.insert(
@@ -118,7 +118,7 @@ impl FunctionNames {
                 );
                 true
             }
-            Kind::Grouping { naming } if !enclosed => {
+            Kind::Grouping(Grouping { naming }) if !enclosed => {
                 path.extend(own_name(naming).map(|name| name.text));
                 false
             }

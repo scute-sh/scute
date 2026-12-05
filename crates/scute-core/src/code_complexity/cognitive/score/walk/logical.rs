@@ -67,7 +67,7 @@ fn continued(outline: &Outline, id: ElementId) -> Option<(&[Operator<Mark>], &[E
     let mut element = outline.element(id);
     loop {
         match (&element.kind, element.rest.as_slice()) {
-            (Kind::Logical { operators }, parts) => return Some((operators, parts)),
+            (Kind::Logical(logical), parts) => return Some((&logical.operators, parts)),
             (Kind::Parentheses, [inner]) => element = outline.element(*inner),
             _ => return None,
         }

@@ -2,7 +2,6 @@
 
 use super::builder::*;
 use super::expect::*;
-use crate::code_complexity::cognitive::kind::Connective;
 use crate::code_complexity::cognitive::score::score;
 
 mod scope_and_ownership {
@@ -204,7 +203,7 @@ mod nesting_levels {
     #[test]
     fn nests_loop_body_one_level_and_keeps_its_control_at_the_loop_level() {
         let outline =
-            file([function("f", 1).body([loop_("while", 2).header([if_(2)]).body([if_(3)])])]);
+            file([function("f", 1).body([loop_(2, "while").header([if_(2)]).body([if_(3)])])]);
 
         assert_evidence(
             &outline,
@@ -283,7 +282,7 @@ mod nesting_chains {
 
     #[test]
     fn labels_each_level_with_the_words_of_the_structure_that_opened_it() {
-        let outline = file([function("f", 1).body([loop_("for", 2)
+        let outline = file([function("f", 1).body([loop_(2, "for")
             .body([lambda(3).body([if_(4).else_if(5, conditional(5, "if").then([if_(6)]))])])])]);
 
         let scores = score(&outline);
@@ -361,7 +360,7 @@ mod else_clauses {
     fn charges_else_clause_of_a_loop_at_the_loop_level_and_nests_its_branch() {
         let outline =
             file([function("lookup", 1)
-                .body([loop_("for", 2).body([if_(3)]).else_clause(5, [if_(6)])])]);
+                .body([loop_(2, "for").body([if_(3)]).else_clause(5, [if_(6)])])]);
 
         assert_evidence(
             &outline,
@@ -440,10 +439,7 @@ mod runs_of_logical_operators {
     #[test]
     fn runs_operators_by_connective_whatever_their_spelling() {
         // a & b && c ^ d, on booleans
-        let a_and_b = logical(
-            [operator((2, 2), "&", Connective::Conjunction)],
-            [code(), code()],
-        );
+        let a_and_b = logical([conjunction_spelled((2, 2), "&")], [code(), code()]);
         let a_and_b_and_c = logical([and((2, 6))], [a_and_b, code()]);
         let outline =
             file([function("f", 1).body([logical([xor((2, 11))], [a_and_b_and_c, code()])])]);
@@ -547,7 +543,7 @@ mod jumps {
     #[test]
     fn charges_jump_to_a_label_one_fundamental_increment_at_any_depth() {
         let outline = file([
-            function("find", 1).body([loop_("for", 2).body([jump_to_label(
+            function("find", 1).body([loop_(2, "for").body([jump_to_label(
                 3,
                 "continue OUT",
                 "OUT",
@@ -578,7 +574,7 @@ mod jumps {
         // break 'outer if ready { 1 } else { 2 }
         let value = if_((3, 20)).else_block((3, 40), []);
         let outline = file([
-            function("find", 1).body([loop_("loop", 2).body([jump_to_label(
+            function("find", 1).body([loop_(2, "loop").body([jump_to_label(
                 3,
                 "break 'outer",
                 "outer",
@@ -748,7 +744,7 @@ mod neutral_code {
     #[test]
     fn charges_nothing_for_neutral_code_such_as_a_jump_without_target() {
         let outline =
-            file([function("f", 1).body([loop_("for", 2).body([jump_without_target()])])]);
+            file([function("f", 1).body([loop_(2, "for").body([jump_without_target()])])]);
 
         assert_evidence(&outline, ["2 structural +1 for"]);
     }

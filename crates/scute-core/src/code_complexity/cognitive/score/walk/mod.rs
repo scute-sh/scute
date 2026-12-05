@@ -82,42 +82,36 @@ impl Walk<'_> {
         let element = outline.element(id);
         let plain = element.rest.as_slice();
         match &element.kind {
-            Kind::Function {
-                mark,
-                naming: _,
-                header,
-                body,
-            } => self.function(id, mark, &[header, plain], body),
-            Kind::Conditional {
-                keyword,
-                then_branch,
-                else_part,
-            } => self.chain(Clause {
-                keyword,
-                condition: plain,
-                then_branch,
-                else_part: else_part.as_ref(),
-            }),
-            Kind::Ternary {
-                operator,
-                then_branch,
-                else_branch,
-            } => self.ternary(operator, plain, then_branch, else_branch),
-            Kind::Switch { keyword, cases } => self.switch(keyword, plain, cases),
-            Kind::Loop {
-                keyword,
-                body,
-                else_clause,
-            } => self.loop_(keyword, plain, body, else_clause.as_ref()),
-            Kind::Try {
-                catches,
-                else_clause,
-            } => self.try_(plain, catches, else_clause.as_ref()),
-            Kind::Logical { operators } => self.logical(operators, plain),
-            Kind::Jump { keyword, target } => self.jump(keyword, target, plain),
-            Kind::Call { mark, candidates } => self.call(mark, candidates, plain),
-            Kind::Neutral { parts } => self.neutral(parts, plain),
-            Kind::Grouping { naming: _ } | Kind::Parentheses => self.region(plain),
+            Kind::Function(function) => {
+                self.function(
+                    id,
+                    &function.mark,
+                    &[&function.header, plain],
+                    &function.body,
+                );
+            }
+            Kind::Conditional(conditional) => self.chain(Clause::new(conditional, plain)),
+            Kind::Ternary(ternary) => self.ternary(
+                &ternary.operator,
+                plain,
+                &ternary.then_branch,
+                &ternary.else_branch,
+            ),
+            Kind::Switch(switch) => self.switch(&switch.keyword, plain, &switch.cases),
+            Kind::Loop(a_loop) => {
+                self.loop_(
+                    &a_loop.keyword,
+                    plain,
+                    &a_loop.body,
+                    a_loop.else_clause.as_ref(),
+                );
+            }
+            Kind::Try(a_try) => self.try_(plain, &a_try.catches, a_try.else_clause.as_ref()),
+            Kind::Logical(logical) => self.logical(&logical.operators, plain),
+            Kind::Jump(jump) => self.jump(&jump.keyword, &jump.target, plain),
+            Kind::Call(call) => self.call(&call.mark, &call.candidates, plain),
+            Kind::Neutral(neutral) => self.neutral(&neutral.parts, plain),
+            Kind::Grouping(_) | Kind::Parentheses => self.region(plain),
         }
     }
 
@@ -193,7 +187,7 @@ impl Walk<'_> {
     /// The else of a loop or a `try` stands beside it, at its level.
     fn loop_or_try_else(&mut self, clause: Option<&ElseClause<ElementId, Mark>>) {
         if let Some(clause) = clause {
-            self.else_clause(&clause.keyword, &clause.branch);
+            self.else_clause(&clause.keyword, &clause.body);
         }
     }
 

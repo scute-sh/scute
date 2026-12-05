@@ -5,19 +5,9 @@
 
 use super::builder::*;
 use super::expect::*;
-use crate::code_complexity::cognitive::kind::{Connective, Operator};
+use crate::code_complexity::cognitive::kind::Operator;
 use crate::code_complexity::cognitive::outline::{Mark, Outline};
 use test_case::test_case;
-
-/// A conjunction spelled `label`: `and`, a boolean `&`.
-fn conjunction_spelled(at: impl Into<At>, label: &str) -> Operator<Mark> {
-    operator(at, label, Connective::Conjunction)
-}
-
-/// A disjunction spelled `label`: `or`, a boolean `|`.
-fn disjunction_spelled(at: impl Into<At>, label: &str) -> Operator<Mark> {
-    operator(at, label, Connective::Disjunction)
-}
 
 #[test]
 fn nests_chained_ternaries_strictly() {
@@ -86,7 +76,7 @@ fn charges_switch_once_whatever_falls_through() {
         jump_to_label(12, "goto done", "done"),
     ];
     let outline = file([function("route", 1).body([
-        loop_("for", 2)
+        loop_(2, "for")
             .header([code(), code(), code()])
             .body([block([switch(3).header([code()]).cases(cases)])]),
         block([code()]),
@@ -145,7 +135,7 @@ fn adds_a_level_for_each_nested_function_and_none_for_a_grouping() {
     let local =
         named_grouping("Local", 7)
             .holds([function("run", 8)
-                .body([block([loop_("while", 9).header([code()]).body([code()])])])]);
+                .body([block([loop_(9, "while").header([code()]).body([code()])])])]);
     let outline = file([function("outer", 1).body([
         if_(2).header([code()]).then([jump_without_target()]),
         block([lambda(3)
@@ -194,9 +184,9 @@ fn charges_labelled_jumps_without_nesting() {
         code(),
         jump_to_label((6, 40), "break rows", "rows"),
     ])]);
-    let rows = loop_("for", 3)
+    let rows = loop_(3, "for")
         .header([code()])
-        .body([block([loop_("for", 4)
+        .body([block([loop_(4, "for")
             .header([code()])
             .body([block([skip, hit])])])]);
     let outline = file([function("find", 1).body([code(), block([rows]), jump_without_target()])]);
@@ -352,7 +342,7 @@ fn pick(ending: impl FnOnce(Node) -> Node) -> Outline {
         .header([code()])
         .then([block([])])
         .else_if(4, else_if);
-    file([function("pick", 1).body([loop_("for", 2).body([block([chain])])])])
+    file([function("pick", 1).body([loop_(2, "for").body([block([chain])])])])
 }
 
 // Each expression is the body of a function.
@@ -421,15 +411,6 @@ fn bounds_logical_expressions_by_their_operands(expression: Node, expected: u32)
     assert_scores(&outline, [format!("f @1: {expected}").as_str()]);
 }
 
-fn pair(operator: Operator<Mark>) -> Node {
-    logical([operator], [code(), code()])
-}
-
-/// `!(…)`: a negation is neutral, an operand boundary.
-fn negation(inner: Node) -> Node {
-    block([parens(inner)])
-}
-
 #[test]
 fn charges_nothing_for_code_around_functions() {
     // The `#if` and the field initializer lie outside every function.
@@ -487,7 +468,7 @@ fn widget_members() -> Vec<Node> {
 
 #[test]
 fn charges_else_of_a_loop_and_of_a_try_at_their_own_level() {
-    let search = loop_("for", 2)
+    let search = loop_(2, "for")
         .header([code()])
         .body([if_(3).header([code()]).then([jump_without_target()])])
         .else_clause(5, [if_(6).header([code()]).then([jump_without_target()])]);
@@ -530,9 +511,9 @@ fn scores_comprehension_parts_as_the_loops_and_conditional_they_are() {
         )])
         .then([code()]);
     let comprehension =
-        neutral_claiming([loop_("for", 3)
+        neutral_claiming([loop_(3, "for")
             .header([code()])
-            .body([loop_("for", 4).header([code()]).body([filter])])]);
+            .body([loop_(4, "for").header([code()]).body([filter])])]);
     let outline = file([function("positives", 1).body([block([comprehension])])]);
 
     assert_evidence(
@@ -552,7 +533,7 @@ fn scores_comprehension_parts_as_the_loops_and_conditional_they_are() {
 #[test]
 fn scores_generator_expression_like_the_loop_it_is() {
     // any(v > limit for v in values)
-    let generator = neutral_claiming([loop_("for", 1).header([code()]).body([code()])]);
+    let generator = neutral_claiming([loop_(1, "for").header([code()]).body([code()])]);
     let outline = file([function("f", 1).body([block([code(), generator])])]);
 
     assert_evidence(&outline, ["1 structural +1 for"]);
@@ -570,9 +551,9 @@ fn scores_comprehension_written_out_as_loops_the_same() {
             [code(), code()],
         )])
         .then([code()]);
-    let rows = loop_("for", 2)
+    let rows = loop_(2, "for")
         .header([code()])
-        .body([loop_("for", 3).header([code()]).body([filter])]);
+        .body([loop_(3, "for").header([code()]).body([filter])]);
     let outline = file([function("positives", 1).body([code(), rows, jump_without_target()])]);
 
     assert_scores(&outline, ["positives @1: 7"]);
@@ -650,7 +631,7 @@ fn suite_members() -> Vec<Node> {
     let pays = arrow((11, 16))
         .passed_to(11, "it")
         .first_string("pays")
-        .body([block([loop_("for", 12)
+        .body([block([loop_(12, "for")
             .header([code()])
             .body([block([if_(13).header([code()]).then([code()])])])])]);
     let checkout = grouping()

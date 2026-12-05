@@ -40,7 +40,7 @@ pub struct Mark {
 /// children.
 #[derive(Debug)]
 pub struct Element {
-    pub kind: Kind<ElementId, Mark>,
+    pub kind: Kind<ElementId, FunctionId, Mark>,
     /// Children its kind doesn't claim: plain code at the element's own level. For a structure
     /// that's its header, for a function its parameters, for a grouping everything it holds,
     /// for a logical operator or parentheses its operands.
