@@ -47,4 +47,9 @@ impl Outline {
     pub fn element(&self, id: ElementId) -> &Element {
         &self.elements[id.index()]
     }
+
+    /// Every element's id.
+    pub fn ids(&self) -> impl Iterator<Item = ElementId> {
+        (0..self.elements.len()).map(ElementId::new)
+    }
 }

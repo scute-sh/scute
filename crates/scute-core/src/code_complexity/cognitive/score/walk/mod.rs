@@ -1,6 +1,9 @@
 mod chain;
 mod logical;
 
+use std::collections::HashMap;
+
+use super::facts::Facts;
 use crate::code_complexity::cognitive::kind::{Catch, ElseClause, Kind, Target};
 use crate::code_complexity::cognitive::outline::{ElementId, FunctionId, Mark, Outline, Position};
 use crate::code_complexity::cognitive::score::evidence::{
@@ -17,17 +20,31 @@ pub struct Entry {
 pub struct Walked {
     /// The scored functions, in the order the walk meets them.
     pub scored: Vec<FunctionId>,
+    /// Each function's scored function: itself when it's scored (R1).
+    pub owners: HashMap<FunctionId, FunctionId>,
     pub entries: Vec<Entry>,
+    /// Every call that links, for R12.
+    pub calls: Vec<CallMade>,
 }
 
-pub fn walk(outline: &Outline) -> Walked {
+/// C27, D12: a call with one candidate, made by every function enclosing it.
+pub struct CallMade {
+    pub by: Vec<FunctionId>,
+    pub mark: Mark,
+    pub target: FunctionId,
+}
+
+pub fn walk(outline: &Outline, facts: &Facts) -> Walked {
     let mut walk = Walk {
         outline,
+        facts,
         levels: vec![],
         callers: vec![],
         walked: Walked {
             scored: vec![],
+            owners: HashMap::new(),
             entries: vec![],
+            calls: vec![],
         },
     };
     walk.element(outline.root);
@@ -36,6 +53,7 @@ pub fn walk(outline: &Outline) -> Walked {
 
 struct Walk<'o> {
     outline: &'o Outline,
+    facts: &'o Facts,
     levels: Vec<Level>,
     /// The functions enclosing the current element, outermost first (C2).
     callers: Vec<FunctionId>,
@@ -77,6 +95,10 @@ impl Walk<'_> {
             } => self.try_(&element.rest, catches, else_clause.as_ref()),
             Kind::Logical { .. } => self.logical(id),
             Kind::Jump { keyword, target } => self.jump(keyword, target),
+            Kind::Call { mark, candidates } => {
+                self.region(&element.rest);
+                self.call(mark, candidates);
+            }
             Kind::Grouping { .. } | Kind::Parentheses => self.region(&element.rest),
             Kind::Neutral { parts } => {
                 self.region(parts);
@@ -100,12 +122,19 @@ impl Walk<'_> {
             self.walked.scored.push(f);
         }
         self.callers.push(f);
+        let owner = self.owner().expect("a function owns itself or is owned");
+        self.walked.owners.insert(f, owner);
         self.region(header);
         self.region(&element.rest);
         if scored {
             self.region(body);
         } else {
-            self.governed(level(LevelKind::FunctionBody, mark), body);
+            let opened = Level {
+                kind: LevelKind::FunctionBody,
+                line: self.facts.location(f).at.line,
+                label: mark.label.clone(),
+            };
+            self.governed(opened, body);
         }
         self.callers.pop();
     }
@@ -153,6 +182,17 @@ impl Walk<'_> {
         };
         if counts {
             self.entry(keyword, 1, Rule::R11, Detail::Jump(target.clone()));
+        }
+    }
+
+    /// C27, D10: only a call with exactly one candidate links.
+    fn call(&mut self, mark: &Mark, candidates: &[FunctionId]) {
+        if let [target] = candidates {
+            self.walked.calls.push(CallMade {
+                by: self.callers.clone(),
+                mark: mark.clone(),
+                target: *target,
+            });
         }
     }
 

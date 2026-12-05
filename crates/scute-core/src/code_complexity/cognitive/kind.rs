@@ -49,6 +49,10 @@ pub enum Kind<P, M> {
     Parentheses,
     /// C26, a jump that designates a label or a number. A jump that designates neither is `Neutral`.
     Jump { keyword: M, target: Target },
+    /// C27, D18. At this point, this code makes a function run. `candidates` are the functions of
+    /// this file it may make run: references, not parts. Empty when the language finds none,
+    /// several when it can't tell them apart. A call links only with exactly one (D10).
+    Call { mark: M, candidates: Vec<P> },
     /// Everything that earns nothing and opens no level.
     Neutral { parts: Vec<P> },
 }

@@ -26,6 +26,7 @@ pub enum Rule {
     R7,
     R8,
     R11,
+    R12,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +38,8 @@ pub enum Detail {
     Run(Connective),
     /// R11: where the jump goes.
     Jump(Target),
+    /// R12: one cycle, starting and ending at the function charged.
+    Recursion(Vec<FunctionRef>),
 }
 
 /// C29.
@@ -55,9 +58,16 @@ impl Evidence {
             (Rule::R6, Detail::Nesting(_)) => IncrementKind::Nesting,
             (Rule::R6, _) => IncrementKind::Structural,
             (Rule::R7, _) => IncrementKind::Hybrid,
-            (Rule::R8 | Rule::R11, _) => IncrementKind::Fundamental,
+            (Rule::R8 | Rule::R11 | Rule::R12, _) => IncrementKind::Fundamental,
         }
     }
+}
+
+/// A function on a recursion cycle, by its own name and the line it's located at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionRef {
+    pub name: String,
+    pub line: u32,
 }
 
 /// C17: identified by its concept and line. `label` is the language's word for the structure

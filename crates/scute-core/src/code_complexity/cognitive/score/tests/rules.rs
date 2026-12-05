@@ -507,6 +507,72 @@ mod r11_jumps {
     }
 }
 
+mod r12_recursion {
+    use super::*;
+
+    #[test]
+    fn charges_recursive_function_once_at_its_first_call_that_closes_the_cycle() {
+        let outline = file([function("fib", 1).body([
+            call(2, "fib(…)").candidates(["fib"]),
+            call(3, "fib(…)").candidates(["fib"]),
+        ])]);
+
+        assert_evidence(&outline, ["2 R12 fundamental +1 fib(…) (fib @1 > fib @1)"]);
+    }
+
+    #[test]
+    fn charges_each_function_of_an_indirect_cycle_once() {
+        let outline = file([
+            function("isEven", 1).body([call(2, "isOdd(…)").candidates(["isOdd"])]),
+            function("isOdd", 4).body([call(5, "isEven(…)").candidates(["isEven"])]),
+        ]);
+
+        assert_function_evidence(
+            &outline,
+            "isEven",
+            ["2 R12 fundamental +1 isOdd(…) (isEven @1 > isOdd @4 > isEven @1)"],
+        );
+        assert_function_evidence(
+            &outline,
+            "isOdd",
+            ["5 R12 fundamental +1 isEven(…) (isOdd @4 > isEven @1 > isOdd @4)"],
+        );
+    }
+
+    #[test]
+    fn makes_a_call_inside_a_nested_function_a_call_of_every_function_enclosing_it() {
+        let outline =
+            file([function("walk", 1).body([lambda(2)
+                .key("visit")
+                .body([call(2, "walk(…)").candidates(["walk"])])])]);
+
+        assert_evidence(
+            &outline,
+            ["2 R12 fundamental +1 walk(…) (walk @1 > walk @1)"],
+        );
+    }
+
+    #[test]
+    fn charges_cycle_of_a_nested_function_to_its_scored_function() {
+        let outline = file([function("outer", 1).body([
+            function("go", 2).body([call(2, "go(…)").candidates(["go"])]),
+            call(3, "go(…)").candidates(["go"]),
+        ])]);
+
+        assert_evidence(&outline, ["2 R12 fundamental +1 go(…) (go @2 > go @2)"]);
+    }
+
+    #[test]
+    fn links_no_call_that_has_several_candidates() {
+        let outline = file([
+            function("append", 1).body([call(1, "append(…)").candidates(["append", "append2"])]),
+            function("append", 2).key("append2"),
+        ]);
+
+        assert_scores(&outline, ["append @1: 0", "append @2: 0"]);
+    }
+}
+
 mod r13_everything_else_is_neutral {
     use super::*;
 

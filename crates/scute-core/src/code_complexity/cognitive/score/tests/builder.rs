@@ -4,15 +4,19 @@
 use crate::code_complexity::cognitive::kind::{
     Catch, Connective, ElseClause, ElsePart, Kind, Naming, Operator, Target,
 };
+use std::collections::HashMap;
+
 use crate::code_complexity::cognitive::outline::{Element, ElementId, Mark, Outline, Position};
 use crate::code_complexity::cognitive::score::{
-    Detail, Evidence, FunctionScore, Level, LevelKind, score,
+    Detail, Evidence, FunctionRef, FunctionScore, Level, LevelKind, score,
 };
 
 #[derive(Debug, Clone)]
 pub struct Node {
     kind: Kind<Node, Mark>,
     rest: Vec<Node>,
+    /// How calls name this function as their candidate.
+    key: Option<String>,
 }
 
 /// Where a mark is written: a line, or a line and a column when several marks share a line.
@@ -46,7 +50,11 @@ pub fn mark(at: impl Into<At>, label: &str) -> Mark {
 }
 
 fn node(kind: Kind<Node, Mark>) -> Node {
-    Node { kind, rest: vec![] }
+    Node {
+        kind,
+        rest: vec![],
+        key: None,
+    }
 }
 
 /// Plain code that earns nothing: a name, a statement, a negation of `nodes`.
@@ -80,6 +88,7 @@ pub fn function(name: &str, line: u32) -> Node {
         header: vec![],
         body: vec![],
     })
+    .key(name)
 }
 
 /// A function with no name.
@@ -162,6 +171,15 @@ pub fn jump_by_levels(at: impl Into<At>, label: &str, levels: u32) -> Node {
     })
 }
 
+/// A point where code makes a function run, labelled like `walk(…)`. Its candidates are given
+/// with `candidates`.
+pub fn call(at: impl Into<At>, label: &str) -> Node {
+    node(Kind::Call {
+        mark: mark(at, label),
+        candidates: vec![],
+    })
+}
+
 /// Binary logical operators in one element, with their operands.
 pub fn logical(
     operators: impl IntoIterator<Item = Operator<Mark>>,
@@ -199,6 +217,29 @@ pub fn parens(inner: Node) -> Node {
 }
 
 impl Node {
+    /// Names this function for calls' candidates.
+    pub fn key(mut self, key: &str) -> Self {
+        self.key = Some(key.to_owned());
+        self
+    }
+
+    /// The functions this call may make run, by key.
+    pub fn candidates<const N: usize>(mut self, keys: [&str; N]) -> Self {
+        match &mut self.kind {
+            Kind::Call { candidates, .. } => {
+                candidates.extend(keys.map(|key| code().key(key)));
+            }
+            other => panic!("{other:?} has no candidates"),
+        }
+        self
+    }
+
+    fn key_of(&self) -> String {
+        self.key
+            .clone()
+            .expect("a candidate names a function by key")
+    }
+
     /// Plain code at the element's own level: a structure's or a function's header (C15).
     pub fn header(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
         self.rest.extend(nodes);
@@ -316,104 +357,145 @@ impl Node {
 }
 
 pub fn file(items: impl IntoIterator<Item = Node>) -> Outline {
-    let root = Node {
-        kind: Kind::Neutral { parts: vec![] },
-        rest: items.into_iter().collect(),
-    };
-    let mut outline = Outline {
-        elements: vec![],
-        root: ElementId::new(0),
-    };
-    outline.root = add(&mut outline, root);
-    outline
-}
-
-fn add(outline: &mut Outline, node: Node) -> ElementId {
-    let kind = match node.kind {
-        Kind::Function {
-            mark,
-            naming,
-            header,
-            body,
-        } => Kind::Function {
-            mark,
-            naming,
-            header: add_all(outline, header),
-            body: add_all(outline, body),
-        },
-        Kind::Conditional {
-            keyword,
-            then_branch,
-            else_part,
-        } => Kind::Conditional {
-            keyword,
-            then_branch: add_all(outline, then_branch),
-            else_part: else_part.map(|e| ElsePart {
-                keyword: e.keyword,
-                is_block: e.is_block,
-                content: add_all(outline, e.content),
-            }),
-        },
-        Kind::Ternary {
-            operator,
-            then_branch,
-            else_branch,
-        } => Kind::Ternary {
-            operator,
-            then_branch: add_all(outline, then_branch),
-            else_branch: add_all(outline, else_branch),
-        },
-        Kind::Switch { keyword, cases } => Kind::Switch {
-            keyword,
-            cases: add_all(outline, cases),
-        },
-        Kind::Loop {
-            keyword,
-            body,
-            else_clause,
-        } => Kind::Loop {
-            keyword,
-            body: add_all(outline, body),
-            else_clause: else_clause.map(|clause| add_else_clause(outline, clause)),
-        },
-        Kind::Try {
-            catches,
-            else_clause,
-        } => Kind::Try {
-            catches: catches
-                .into_iter()
-                .map(|catch| Catch {
-                    keyword: catch.keyword,
-                    body: add_all(outline, catch.body),
-                })
-                .collect(),
-            else_clause: else_clause.map(|clause| add_else_clause(outline, clause)),
-        },
-        Kind::Grouping { naming } => Kind::Grouping { naming },
-        Kind::Logical { operators } => Kind::Logical { operators },
-        Kind::Parentheses => Kind::Parentheses,
-        Kind::Jump { keyword, target } => Kind::Jump { keyword, target },
-        Kind::Neutral { parts } => Kind::Neutral {
-            parts: add_all(outline, parts),
-        },
-    };
-    let rest = add_all(outline, node.rest);
-    outline.elements.push(Element { kind, rest });
-    ElementId::new(outline.elements.len() - 1)
-}
-
-fn add_else_clause(
-    outline: &mut Outline,
-    clause: ElseClause<Node, Mark>,
-) -> ElseClause<ElementId, Mark> {
-    ElseClause {
-        keyword: clause.keyword,
-        branch: add_all(outline, clause.branch),
+    let mut flattening = Flattening::default();
+    let root = flattening.add(block(items));
+    flattening.resolve_candidates();
+    Outline {
+        elements: flattening.elements,
+        root,
     }
 }
 
-fn add_all(outline: &mut Outline, nodes: Vec<Node>) -> Vec<ElementId> {
-    nodes.into_iter().map(|node| add(outline, node)).collect()
+/// Turns nodes into elements, children first, then points each call at the functions its
+/// candidate keys name.
+#[derive(Default)]
+struct Flattening {
+    elements: Vec<Element>,
+    functions: HashMap<String, ElementId>,
+    calls: Vec<(usize, Vec<String>)>,
+}
+
+impl Flattening {
+    fn add(&mut self, node: Node) -> ElementId {
+        let candidates = match &node.kind {
+            Kind::Call { candidates, .. } => Some(candidates.iter().map(Node::key_of).collect()),
+            _ => None,
+        };
+        let kind = self.add_kind(node.kind);
+        let rest = self.add_all(node.rest);
+        self.elements.push(Element { kind, rest });
+        let index = self.elements.len() - 1;
+        if let Some(key) = node.key {
+            self.functions.insert(key, ElementId::new(index));
+        }
+        if let Some(keys) = candidates {
+            self.calls.push((index, keys));
+        }
+        ElementId::new(index)
+    }
+
+    fn add_kind(&mut self, kind: Kind<Node, Mark>) -> Kind<ElementId, Mark> {
+        match kind {
+            Kind::Function {
+                mark,
+                naming,
+                header,
+                body,
+            } => Kind::Function {
+                mark,
+                naming,
+                header: self.add_all(header),
+                body: self.add_all(body),
+            },
+            Kind::Conditional {
+                keyword,
+                then_branch,
+                else_part,
+            } => Kind::Conditional {
+                keyword,
+                then_branch: self.add_all(then_branch),
+                else_part: else_part.map(|e| ElsePart {
+                    keyword: e.keyword,
+                    is_block: e.is_block,
+                    content: self.add_all(e.content),
+                }),
+            },
+            Kind::Ternary {
+                operator,
+                then_branch,
+                else_branch,
+            } => Kind::Ternary {
+                operator,
+                then_branch: self.add_all(then_branch),
+                else_branch: self.add_all(else_branch),
+            },
+            Kind::Switch { keyword, cases } => Kind::Switch {
+                keyword,
+                cases: self.add_all(cases),
+            },
+            Kind::Loop {
+                keyword,
+                body,
+                else_clause,
+            } => Kind::Loop {
+                keyword,
+                body: self.add_all(body),
+                else_clause: else_clause.map(|clause| self.add_else_clause(clause)),
+            },
+            Kind::Try {
+                catches,
+                else_clause,
+            } => Kind::Try {
+                catches: catches
+                    .into_iter()
+                    .map(|catch| Catch {
+                        keyword: catch.keyword,
+                        body: self.add_all(catch.body),
+                    })
+                    .collect(),
+                else_clause: else_clause.map(|clause| self.add_else_clause(clause)),
+            },
+            Kind::Call { mark, .. } => Kind::Call {
+                mark,
+                candidates: vec![],
+            },
+            Kind::Grouping { naming } => Kind::Grouping { naming },
+            Kind::Logical { operators } => Kind::Logical { operators },
+            Kind::Parentheses => Kind::Parentheses,
+            Kind::Jump { keyword, target } => Kind::Jump { keyword, target },
+            Kind::Neutral { parts } => Kind::Neutral {
+                parts: self.add_all(parts),
+            },
+        }
+    }
+
+    fn add_else_clause(&mut self, clause: ElseClause<Node, Mark>) -> ElseClause<ElementId, Mark> {
+        ElseClause {
+            keyword: clause.keyword,
+            branch: self.add_all(clause.branch),
+        }
+    }
+
+    fn add_all(&mut self, nodes: Vec<Node>) -> Vec<ElementId> {
+        nodes.into_iter().map(|node| self.add(node)).collect()
+    }
+
+    fn resolve_candidates(&mut self) {
+        for (call, keys) in std::mem::take(&mut self.calls) {
+            let Kind::Call { candidates, .. } = &mut self.elements[call].kind else {
+                unreachable!("a call element")
+            };
+            *candidates = keys
+                .iter()
+                .map(|key| {
+                    *self
+                        .functions
+                        .get(key)
+                        .unwrap_or_else(|| panic!("no function keyed {key}"))
+                })
+                .collect();
+        }
+    }
 }
 
 /// Asserts each scored function, written `name @line: score`, in the order reported.
@@ -425,6 +507,21 @@ pub fn assert_scores<const N: usize>(outline: &Outline, expected: [&str; N]) {
 /// the model's tables: `line rule kind +amount label (detail)`.
 pub fn assert_evidence<const N: usize>(outline: &Outline, expected: [&str; N]) {
     assert_eq!(evidence(outline), expected);
+}
+
+/// Asserts the evidence of the scored function reported as `name`.
+pub fn assert_function_evidence<const N: usize>(
+    outline: &Outline,
+    name: &str,
+    expected: [&str; N],
+) {
+    let scores = score(outline);
+    let function = scores
+        .iter()
+        .find(|s| s.name == name)
+        .unwrap_or_else(|| panic!("no function reported as {name} in {:?}", summary(&scores)));
+    let evidence: Vec<String> = function.evidence.iter().map(render).collect();
+    assert_eq!(evidence, expected, "evidence of {name}");
 }
 
 fn summary(scores: &[FunctionScore]) -> Vec<String> {
@@ -453,6 +550,7 @@ fn render(entry: &Evidence) -> String {
         Detail::Nesting(levels) => format!("{line} ({})", chain(levels)),
         Detail::Jump(Target::Label(label)) => format!("{line} (label {label})"),
         Detail::Jump(Target::Levels(levels)) => format!("{line} ({levels} levels)"),
+        Detail::Recursion(cycle) => format!("{line} ({})", functions(cycle)),
         Detail::Run(connective) => format!("{line} ({})", connective_name(*connective)),
     }
 }
@@ -478,6 +576,14 @@ fn level_name(kind: LevelKind) -> &'static str {
         LevelKind::CatchBody => "catch body",
         LevelKind::FunctionBody => "function body",
     }
+}
+
+fn functions(cycle: &[FunctionRef]) -> String {
+    let names: Vec<String> = cycle
+        .iter()
+        .map(|f| format!("{} @{}", f.name, f.line))
+        .collect();
+    names.join(" > ")
 }
 
 fn connective_name(connective: Connective) -> &'static str {
