@@ -11,7 +11,7 @@ mod walk;
 use std::collections::HashMap;
 
 pub use evidence::{
-    Evidence, FunctionRef, FunctionScore, Increment, IncrementKind, Level, LevelKind, Levels,
+    Evidence, FunctionRef, FunctionScore, Increment, IncrementType, Level, Levels, Region,
 };
 pub use malformed::MalformedOutline;
 

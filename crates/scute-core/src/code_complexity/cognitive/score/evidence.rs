@@ -51,7 +51,7 @@ pub enum Increment {
 
 /// The four kinds of increment, by what they cost and whether they open a level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IncrementKind {
+pub enum IncrementType {
     Structural,
     Nesting,
     Hybrid,
@@ -71,13 +71,13 @@ impl Evidence {
         }
     }
 
-    pub fn kind(&self) -> IncrementKind {
+    pub fn increment_type(&self) -> IncrementType {
         match self.increment {
-            Increment::Structure => IncrementKind::Structural,
-            Increment::Nesting(_) => IncrementKind::Nesting,
-            Increment::Else => IncrementKind::Hybrid,
+            Increment::Structure => IncrementType::Structural,
+            Increment::Nesting(_) => IncrementType::Nesting,
+            Increment::Else => IncrementType::Hybrid,
             Increment::Run(_) | Increment::Jump(_) | Increment::Recursion(_) => {
-                IncrementKind::Fundamental
+                IncrementType::Fundamental
             }
         }
     }
@@ -94,13 +94,13 @@ pub struct FunctionRef {
 /// ('for', 'lambda'), for display.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Level {
-    pub kind: LevelKind,
+    pub region: Region,
     pub label: Label,
 }
 
 /// The regions that nest code one level deeper.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LevelKind {
+pub enum Region {
     IfBranch,
     ElseIfBranch,
     ElseBranch,

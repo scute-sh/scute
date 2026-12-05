@@ -5,7 +5,7 @@
 use crate::code_complexity::cognitive::kind::{Connective, Target};
 use crate::code_complexity::cognitive::outline::Outline;
 use crate::code_complexity::cognitive::score::{
-    Evidence, FunctionRef, FunctionScore, Increment, IncrementKind, Level, LevelKind, Levels, score,
+    Evidence, FunctionRef, FunctionScore, Increment, IncrementType, Level, Levels, Region, score,
 };
 
 /// The outline's scores, which a test expects to be well formed.
@@ -75,14 +75,14 @@ fn render(entry: &Evidence) -> String {
     let line = format!(
         "{} {} +{} {}",
         entry.line,
-        kind_name(entry.kind()),
+        type_name(entry.increment_type()),
         entry.amount(),
         entry.label
     );
     match &entry.increment {
         Increment::Structure | Increment::Else => line,
         Increment::Nesting(levels) => format!("{line} ({})", nesting(levels)),
-        Increment::Jump(Target::Label(label)) => format!("{line} (label {label})"),
+        Increment::Jump(Target::Named(label)) => format!("{line} (label {label})"),
         Increment::Jump(Target::Levels(levels)) => format!("{line} ({levels} levels)"),
         Increment::Recursion(cycle_members) => format!("{line} ({})", cycle(cycle_members)),
         Increment::Run(connective) => format!("{line} ({})", connective_name(*connective)),
@@ -96,30 +96,30 @@ fn nesting(levels: &Levels) -> String {
     names.join(" › ")
 }
 
-fn kind_name(kind: IncrementKind) -> &'static str {
-    match kind {
-        IncrementKind::Structural => "structural",
-        IncrementKind::Nesting => "nesting",
-        IncrementKind::Hybrid => "hybrid",
-        IncrementKind::Fundamental => "fundamental",
+fn type_name(increment_type: IncrementType) -> &'static str {
+    match increment_type {
+        IncrementType::Structural => "structural",
+        IncrementType::Nesting => "nesting",
+        IncrementType::Hybrid => "hybrid",
+        IncrementType::Fundamental => "fundamental",
     }
 }
 
 fn level_name(level: &Level) -> String {
-    format!("{} '{}'", region_name(level.kind), level.label)
+    format!("{} '{}'", region_name(level.region), level.label)
 }
 
-fn region_name(kind: LevelKind) -> &'static str {
-    match kind {
-        LevelKind::IfBranch => "if branch",
-        LevelKind::ElseIfBranch => "else-if branch",
-        LevelKind::ElseBranch => "else branch",
-        LevelKind::TernaryThen => "ternary then-branch",
-        LevelKind::TernaryElse => "ternary else-branch",
-        LevelKind::SwitchCases => "switch cases",
-        LevelKind::LoopBody => "loop body",
-        LevelKind::CatchBody => "catch body",
-        LevelKind::FunctionBody => "function body",
+fn region_name(region: Region) -> &'static str {
+    match region {
+        Region::IfBranch => "if branch",
+        Region::ElseIfBranch => "else-if branch",
+        Region::ElseBranch => "else branch",
+        Region::TernaryThen => "ternary then-branch",
+        Region::TernaryElse => "ternary else-branch",
+        Region::SwitchCases => "switch cases",
+        Region::LoopBody => "loop body",
+        Region::CatchBody => "catch body",
+        Region::FunctionBody => "function body",
     }
 }
 

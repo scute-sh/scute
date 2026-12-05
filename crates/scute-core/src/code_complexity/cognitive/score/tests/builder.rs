@@ -194,7 +194,7 @@ pub fn try_(nodes: impl IntoIterator<Item = Node>) -> Node {
 pub fn jump_to_label(at: impl Into<At>, label: &str, target: &str) -> Node {
     node(Kind::Jump(Jump {
         keyword: mark(at, label),
-        target: Target::Label(target.to_owned()),
+        target: Target::Named(target.to_owned()),
     }))
 }
 

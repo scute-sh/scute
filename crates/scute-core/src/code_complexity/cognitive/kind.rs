@@ -393,10 +393,11 @@ pub enum Connective {
     ExclusiveOr,
 }
 
-/// Where a jump goes: a label, or a number of levels. The scorer decides which cost, so
-/// `Levels(1)` is a valid answer.
+/// Where a jump goes. The scorer decides which cost, so `Levels(1)` is a valid answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
-    Label(String),
+    /// The statement a label names: `continue OUT`.
+    Named(String),
+    /// A number of levels out: `break 2`.
     Levels(u32),
 }

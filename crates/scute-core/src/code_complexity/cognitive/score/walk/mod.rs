@@ -15,7 +15,7 @@ use crate::code_complexity::cognitive::outline::{
     Element, ElementId, FunctionId, Mark, Outline, Position,
 };
 use crate::code_complexity::cognitive::score::Entry;
-use crate::code_complexity::cognitive::score::evidence::{Increment, Level, LevelKind, Levels};
+use crate::code_complexity::cognitive::score::evidence::{Increment, Level, Levels, Region};
 use crate::code_complexity::cognitive::score::malformed::MalformedOutline;
 use crate::code_complexity::cognitive::score::names::{self, Name};
 use crate::code_complexity::cognitive::score::stack::Stack;
@@ -200,10 +200,7 @@ impl<'o> Walk<'o> {
             self.owner = Some(f);
             visits(&function.body).collect()
         } else {
-            self.governed(
-                level(LevelKind::FunctionBody, &function.mark),
-                &function.body,
-            )
+            self.governed(level(Region::FunctionBody, &function.mark), &function.body)
         };
         self.walked.functions.insert(f, name);
         self.enclosing = self.enclosing.push(f);
@@ -228,8 +225,8 @@ impl<'o> Walk<'o> {
         condition: &'o [ElementId],
     ) -> Vec<Step<'o>> {
         let branches = [
-            (LevelKind::TernaryThen, ternary.then_branch.as_slice()),
-            (LevelKind::TernaryElse, ternary.else_branch.as_slice()),
+            (Region::TernaryThen, ternary.then_branch.as_slice()),
+            (Region::TernaryElse, ternary.else_branch.as_slice()),
         ];
         self.structure(&ternary.operator, condition, &branches)
     }
@@ -242,7 +239,7 @@ impl<'o> Walk<'o> {
         self.structure(
             &switch.keyword,
             subject,
-            &[(LevelKind::SwitchCases, &switch.cases)],
+            &[(Region::SwitchCases, &switch.cases)],
         )
     }
 
@@ -254,7 +251,7 @@ impl<'o> Walk<'o> {
         let mut steps = self.structure(
             &a_loop.keyword,
             control,
-            &[(LevelKind::LoopBody, &a_loop.body)],
+            &[(Region::LoopBody, &a_loop.body)],
         );
         steps.extend(self.loop_or_try_else(a_loop.else_clause.as_ref()));
         steps
@@ -264,11 +261,7 @@ impl<'o> Walk<'o> {
     fn try_(&mut self, a_try: &'o Try<ElementId, Mark>, plain: &'o [ElementId]) -> Vec<Step<'o>> {
         let mut steps: Vec<Step<'o>> = visits(plain).collect();
         for catch in &a_try.catches {
-            steps.extend(self.structure(
-                &catch.keyword,
-                &[],
-                &[(LevelKind::CatchBody, &catch.body)],
-            ));
+            steps.extend(self.structure(&catch.keyword, &[], &[(Region::CatchBody, &catch.body)]));
         }
         steps.extend(self.loop_or_try_else(a_try.else_clause.as_ref()));
         steps
@@ -288,7 +281,7 @@ impl<'o> Walk<'o> {
     /// its depth, and its branch one level deeper.
     fn else_clause(&mut self, at: &Mark, branch: &'o [ElementId]) -> Vec<Step<'o>> {
         self.entry(at, Increment::Else);
-        self.governed(level(LevelKind::ElseBranch, at), branch)
+        self.governed(level(Region::ElseBranch, at), branch)
     }
 
     /// A jump to a label always costs one. A jump by a number of levels costs one from two
@@ -296,7 +289,7 @@ impl<'o> Walk<'o> {
     /// is plain code.
     fn jump(&mut self, jump: &Jump<Mark>, carried: &'o [ElementId]) -> Vec<Step<'o>> {
         let counts = match jump.target {
-            Target::Label(_) => true,
+            Target::Named(_) => true,
             Target::Levels(levels) => levels >= 2,
         };
         if counts {
@@ -338,12 +331,12 @@ impl<'o> Walk<'o> {
         &mut self,
         at: &Mark,
         header: &'o [ElementId],
-        governed: &[(LevelKind, &'o [ElementId])],
+        governed: &[(Region, &'o [ElementId])],
     ) -> Vec<Step<'o>> {
         self.structural(at);
         let mut steps: Vec<Step<'o>> = visits(header).collect();
-        for &(kind, region) in governed {
-            steps.extend(self.governed(level(kind, at), region));
+        for &(region, code) in governed {
+            steps.extend(self.governed(level(region, at), code));
         }
         steps
     }
@@ -379,9 +372,9 @@ fn visits(region: &[ElementId]) -> impl Iterator<Item = Step<'_>> + use<'_> {
     region.iter().map(|&id| Step::Visit(id))
 }
 
-fn level(kind: LevelKind, opened_by: &Mark) -> Level {
+fn level(region: Region, opened_by: &Mark) -> Level {
     Level {
-        kind,
+        region,
         label: opened_by.label.clone(),
     }
 }

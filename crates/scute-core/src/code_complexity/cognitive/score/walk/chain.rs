@@ -3,7 +3,7 @@
 use super::{Step, Walk, level, visits};
 use crate::code_complexity::cognitive::kind::{ElsePart, Kind, Label};
 use crate::code_complexity::cognitive::outline::{Element, ElementId, Mark};
-use crate::code_complexity::cognitive::score::evidence::{Increment, Level, LevelKind};
+use crate::code_complexity::cognitive::score::evidence::{Increment, Level, Region};
 use crate::code_complexity::cognitive::score::malformed::MalformedOutline;
 
 /// One conditional of a chain, as the outline holds it.
@@ -35,7 +35,7 @@ impl<'o> Walk<'o> {
     /// its branch one level deeper.
     pub(super) fn chain(&mut self, head: Clause<'o>) -> Vec<Step<'o>> {
         self.structural(head.keyword);
-        let branch = level(LevelKind::IfBranch, head.keyword);
+        let branch = level(Region::IfBranch, head.keyword);
         self.clause(head, branch)
     }
 
@@ -67,7 +67,7 @@ impl<'o> Walk<'o> {
             label: else_if_label(else_part.keyword.as_ref(), next.keyword),
         };
         self.entry(&merged, Increment::Else);
-        Ok(self.clause(next, level(LevelKind::ElseIfBranch, &merged)))
+        Ok(self.clause(next, level(Region::ElseIfBranch, &merged)))
     }
 
     /// The conditional an else part joins to its chain: its only element, with no block
