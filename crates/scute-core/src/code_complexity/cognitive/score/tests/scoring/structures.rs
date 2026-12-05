@@ -26,23 +26,28 @@ fn charges_conditional_in_a_branch_a_nesting_increment_naming_that_branch() {
     );
 }
 
-#[test_case(loop_(2, "while").body([if_(3)]), "2 structural +1 while", "loop body 'while'" ; "a loop's body")]
-#[test_case(ternary(2).then([if_(3)]), "2 structural +1 ?", "ternary then-branch '?'" ; "a ternary's then-branch")]
-#[test_case(ternary(2).otherwise([if_(3)]), "2 structural +1 ?", "ternary else-branch '?'" ; "a ternary's else-branch")]
-#[test_case(switch(2).cases([if_(3)]), "2 structural +1 switch", "switch cases 'switch'" ; "a switch's cases")]
-#[test_case(try_([]).catch(2, [if_(3)]), "2 structural +1 catch", "catch body 'catch'" ; "a catch's body")]
-#[test_case(loop_(1, "for").else_clause(2, [if_(3)]), "2 hybrid +1 else", "else branch 'else'" ; "a loop's else")]
-#[test_case(try_([]).else_clause(2, [if_(3)]), "2 hybrid +1 else", "else branch 'else'" ; "a try's else")]
-fn nests_what_a_structure_governs_one_level(structure: Node, charged: &str, level: &str) {
-    let outline = file([function(1, "f").body([structure])]);
+#[test_case(loop_(2, "while").body([if_(3)]), &["2 structural +1 while"], "loop body 'while'" ; "a loop's body")]
+#[test_case(ternary(2).then([if_(3)]), &["2 structural +1 ?"], "ternary then-branch '?'" ; "a ternary's then-branch")]
+#[test_case(ternary(2).otherwise([if_(3)]), &["2 structural +1 ?"], "ternary else-branch '?'" ; "a ternary's else-branch")]
+#[test_case(switch(2).cases([if_(3)]), &["2 structural +1 switch"], "switch cases 'switch'" ; "a switch's cases")]
+#[test_case(try_([]).catch(2, [if_(3)]), &["2 structural +1 catch"], "catch body 'catch'" ; "a catch's body")]
+#[test_case(if_(1).else_if(2, if_(2).then([if_(3)])), &["1 structural +1 if", "2 hybrid +1 else if"], "else-if branch 'else if'" ; "an else-if's branch")]
+#[test_case(if_(1).else_block(2, [if_(3)]), &["1 structural +1 if", "2 hybrid +1 else"], "else branch 'else'" ; "a chain's else")]
+#[test_case(loop_(1, "for").else_clause(2, [if_(3)]), &["1 structural +1 for", "2 hybrid +1 else"], "else branch 'else'" ; "a loop's else")]
+#[test_case(try_([]).else_clause(2, [if_(3)]), &["2 hybrid +1 else"], "else branch 'else'" ; "a try's else")]
+fn nests_what_a_region_holds_one_level_deeper(code: Node, opened_by: &[&str], level: &str) {
+    let outline = file([function(1, "f").body([code])]);
 
-    let evidence = function_evidence(&outline, "f");
-
-    assert!(evidence.contains(&charged.to_owned()), "{evidence:?}");
-    assert!(
-        evidence.contains(&format!("3 nesting +1 if ({level})")),
-        "{evidence:?}"
-    );
+    let nested = [
+        "3 structural +1 if".to_owned(),
+        format!("3 nesting +1 if ({level})"),
+    ];
+    let expected: Vec<String> = opened_by
+        .iter()
+        .map(|&entry| entry.to_owned())
+        .chain(nested)
+        .collect();
+    assert_eq!(function_evidence(&outline, "f"), expected);
 }
 
 #[test_case(loop_(2, "while"), "while" ; "a loop's control")]

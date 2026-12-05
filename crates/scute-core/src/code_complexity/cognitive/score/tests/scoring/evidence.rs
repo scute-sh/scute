@@ -14,19 +14,9 @@ fn reports_scored_functions_in_source_order_whatever_the_outline_order() {
 
 #[test]
 fn lists_evidence_in_source_order_whatever_the_outline_order() {
-    // The `finally` block comes before the catch clause in the outline.
-    let outline = file([function(1, "close").body([try_([block([if_(3)])])
-        .catch(4, [])
-        .finally([block([if_(7)])])])]);
+    let outline = file([function(1, "f").body([if_(3), if_(2)])]);
 
-    assert_evidence(
-        &outline,
-        [
-            "3 structural +1 if",
-            "4 structural +1 catch",
-            "7 structural +1 if",
-        ],
-    );
+    assert_evidence(&outline, ["2 structural +1 if", "3 structural +1 if"]);
 }
 
 #[test]

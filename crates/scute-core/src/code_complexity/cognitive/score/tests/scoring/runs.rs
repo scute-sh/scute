@@ -7,28 +7,25 @@ use super::super::expect::*;
 
 #[test]
 fn charges_run_of_like_operators_once_at_its_first_operator() {
-    // a && b && c
-    let outline = file([function(1, "f").body([operators([and((2, 4)), and((2, 9))])])]);
+    // a &&
+    //   b && c
+    let outline = file([function(1, "f").body([operators([and((2, 4)), and((3, 4))])])]);
 
     assert_evidence(&outline, ["2 fundamental +1 && (conjunction)"]);
 }
 
 #[test]
 fn cuts_runs_by_source_order_whatever_the_precedence() {
-    // a || b && c || d, where && binds tighter: (a || (b && c)) || d
-    let b_and_c = pair(and((2, 7)));
-    let expression = logical(
-        [or((2, 12))],
-        [logical([or((2, 2))], [code(), b_and_c]), code()],
-    );
+    // a && b || c && d, where && binds tighter: (a && b) || (c && d)
+    let expression = logical([or((2, 7))], [pair(and((2, 2))), pair(and((3, 2)))]);
     let outline = file([function(1, "f").body([expression])]);
 
     assert_evidence(
         &outline,
         [
-            "2 fundamental +1 || (disjunction)",
             "2 fundamental +1 && (conjunction)",
             "2 fundamental +1 || (disjunction)",
+            "3 fundamental +1 && (conjunction)",
         ],
     );
 }
@@ -107,18 +104,37 @@ fn scores_expression_inside_an_operand_as_an_expression_of_its_own(operand: Node
 }
 
 #[test]
-fn bounds_a_run_at_neutral_code_such_as_a_null_safe_operator() {
-    // a ?? b || c: a language writes the null-safe operator as neutral code
-    let null_safe = block([code(), code()]);
-    let outline = file([function(1, "f").body([logical([or((2, 7))], [null_safe, code()])])]);
+fn opens_the_level_of_a_function_used_as_an_operand() {
+    // xs.any(x -> {
+    //   if (x.p) …
+    // }) && d
+    let any = lambda((2, 8)).passed_to((2, 0), "xs.any").body([if_(3)]);
+    let outline =
+        file([function(1, "f").body([logical([and((4, 3))], [block([code(), any]), code()])])]);
 
-    assert_evidence(&outline, ["2 fundamental +1 || (disjunction)"]);
+    assert_evidence(
+        &outline,
+        [
+            "3 structural +1 if",
+            "3 nesting +1 if (function body 'lambda')",
+            "4 fundamental +1 && (conjunction)",
+        ],
+    );
 }
 
 #[test]
-fn scores_the_value_neutral_code_holds_such_as_a_logical_assignment() {
-    // x ||= y && z: a language writes the logical assignment as neutral code
-    let outline = file([function(1, "f").body([block([code(), pair(and((2, 9)))])])]);
+fn ends_a_run_at_parentheses_holding_neutral_code_such_as_a_null_safe_operator() {
+    // x || (a ?? b || c), which C# reads as x || (a ?? (b || c)): the null-safe operator is
+    // neutral code, so the run inside it is a run of its own
+    let null_safe = block([code(), pair(or((3, 9)))]);
+    let outline =
+        file([function(1, "f").body([logical([or((2, 3))], [code(), parens(null_safe)])])]);
 
-    assert_evidence(&outline, ["2 fundamental +1 && (conjunction)"]);
+    assert_evidence(
+        &outline,
+        [
+            "2 fundamental +1 || (disjunction)",
+            "3 fundamental +1 || (disjunction)",
+        ],
+    );
 }

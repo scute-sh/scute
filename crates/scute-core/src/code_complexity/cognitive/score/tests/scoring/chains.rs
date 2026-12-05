@@ -1,26 +1,15 @@
 //! Conditional chains: when an else continues the chain as an else-if, and what an else costs.
 
+use test_case::test_case;
+
 use super::super::builder::*;
 use super::super::expect::*;
 
 #[test]
 fn joins_lone_conditional_of_an_else_without_block_to_the_chain_as_else_if() {
-    let outline =
-        file([function(1, "f")
-            .body([if_(2).else_if(3, if_(3).then([if_(4)]).else_block(5, [if_(6)]))])]);
+    let outline = file([function(1, "f").body([if_(2).else_if(3, if_(3))])]);
 
-    assert_evidence(
-        &outline,
-        [
-            "2 structural +1 if",
-            "3 hybrid +1 else if",
-            "4 structural +1 if",
-            "4 nesting +1 if (else-if branch 'else if')",
-            "5 hybrid +1 else",
-            "6 structural +1 if",
-            "6 nesting +1 if (else branch 'else')",
-        ],
-    );
+    assert_evidence(&outline, ["2 structural +1 if", "3 hybrid +1 else if"]);
 }
 
 #[test]
@@ -65,40 +54,12 @@ fn charges_else_one_increment_whatever_its_depth() {
     );
 }
 
-#[test]
-fn keeps_conditional_alone_in_an_else_block_nested_in_the_else() {
-    let outline = file([function(1, "f").body([if_(2).else_block(3, [if_(4)])])]);
-
-    assert_evidence(
-        &outline,
-        [
-            "2 structural +1 if",
-            "3 hybrid +1 else",
-            "4 structural +1 if",
-            "4 nesting +1 if (else branch 'else')",
-        ],
-    );
-}
-
-#[test]
-fn keeps_lone_conditional_of_an_else_written_as_a_block_nested_in_the_else() {
-    let outline = file([function(1, "f").body([if_(2).else_block_holding(3, if_(4))])]);
-
-    assert_evidence(
-        &outline,
-        [
-            "2 structural +1 if",
-            "3 hybrid +1 else",
-            "4 structural +1 if",
-            "4 nesting +1 if (else branch 'else')",
-        ],
-    );
-}
-
-#[test]
-fn keeps_conditional_wrapped_in_neutral_code_in_an_else_nested_in_the_else() {
-    // else label: if (x) {}
-    let outline = file([function(1, "f").body([if_(2).else_(3, [block([if_(4)])])])]);
+// else { if (x) {} }
+#[test_case(if_(2).else_block_holding(3, if_(4)) ; "the else is written as a block")]
+// else label: if (x) {}
+#[test_case(if_(2).else_(3, [block([if_(4)])]) ; "neutral code wraps the conditional")]
+fn keeps_lone_conditional_of_an_else_nested_in_the_else_when_anything_surrounds_it(chain: Node) {
+    let outline = file([function(1, "f").body([chain])]);
 
     assert_evidence(
         &outline,
@@ -127,18 +88,20 @@ fn closes_chain_with_else_clause_when_else_holds_a_conditional_and_more() {
 }
 
 #[test]
-fn locates_else_clause_without_keyword_of_its_own_at_its_conditional() {
-    // No language writes this outline: an else part without a keyword holds a lone
-    // conditional. It still scores, at the conditional's keyword.
-    let outline = file([function(1, "f").body([if_(2).elif(block([if_(3)]))])]);
+fn locates_else_clause_without_keyword_of_its_own_at_the_clause_it_closes() {
+    // No language writes an else part that has no keyword and holds more than a lone
+    // conditional. It still scores, at the keyword of the chain's last clause, the `elif`.
+    let last = conditional(3, "elif").elif(block([if_(4)]));
+    let outline = file([function(1, "f").body([if_(2).elif(last)])]);
 
     assert_evidence(
         &outline,
         [
             "2 structural +1 if",
-            "2 hybrid +1 if",
-            "3 structural +1 if",
-            "3 nesting +1 if (else branch 'if')",
+            "3 hybrid +1 elif",
+            "3 hybrid +1 elif",
+            "4 structural +1 if",
+            "4 nesting +1 if (else branch 'elif')",
         ],
     );
 }
