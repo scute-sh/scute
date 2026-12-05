@@ -21,6 +21,25 @@ pub enum Kind<P, M> {
         then_branch: Vec<P>,
         else_part: Option<ElsePart<P, M>>,
     },
+    /// C11, located at its operator.
+    Ternary {
+        operator: M,
+        then_branch: Vec<P>,
+        else_branch: Vec<P>,
+    },
+    /// C12. A construct without a subject is a chain of conditionals, not a switch (A13).
+    Switch { keyword: M, cases: Vec<P> },
+    /// C13, D16.
+    Loop {
+        keyword: M,
+        body: Vec<P>,
+        else_clause: Option<ElseClause<P, M>>,
+    },
+    /// C16, C14. The protected block, resources and `finally` stay unclaimed: plain.
+    Try {
+        catches: Vec<Catch<P, M>>,
+        else_clause: Option<ElseClause<P, M>>,
+    },
     /// Everything that earns nothing and opens no level.
     Neutral { parts: Vec<P> },
 }
@@ -42,4 +61,18 @@ pub struct ElsePart<P, M> {
     pub is_block: bool,
     /// One element per item the else part holds, so R3's "exactly one element" is countable.
     pub content: Vec<P>,
+}
+
+/// The else of a loop or a `try` (D14). Always an else clause, never read by R3.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElseClause<P, M> {
+    pub keyword: M,
+    pub branch: Vec<P>,
+}
+
+/// C14. The caught types, binding and filter stay unclaimed: the catch's header, at the try's level.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Catch<P, M> {
+    pub keyword: M,
+    pub body: Vec<P>,
 }

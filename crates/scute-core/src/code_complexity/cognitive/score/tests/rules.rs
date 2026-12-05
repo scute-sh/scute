@@ -117,6 +117,86 @@ mod r3_conditional_chains {
     }
 }
 
+mod r4_nesting_levels {
+    use super::*;
+
+    #[test]
+    fn nests_loop_body_one_level_and_keeps_its_control_at_the_loop_level() {
+        let outline =
+            file([function("f", 1).body([loop_("while", 2).header([if_(2)]).body([if_(3)])])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R6 structural +1 while",
+                "2 R6 structural +1 if",
+                "3 R6 structural +1 if",
+                "3 R6 nesting +1 if (loop body @2)",
+            ],
+        );
+    }
+
+    #[test]
+    fn nests_each_ternary_branch_one_level_and_keeps_its_condition_at_the_ternary_level() {
+        let outline = file([function("label", 1).body([ternary(2)
+            .header([ternary(2)])
+            .then([ternary(3)])
+            .otherwise([ternary(4)])])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R6 structural +1 ?",
+                "2 R6 structural +1 ?",
+                "3 R6 structural +1 ?",
+                "3 R6 nesting +1 ? (ternary then-branch @2)",
+                "4 R6 structural +1 ?",
+                "4 R6 nesting +1 ? (ternary else-branch @2)",
+            ],
+        );
+    }
+
+    #[test]
+    fn nests_switch_cases_one_level_and_keeps_its_subject_at_the_switch_level() {
+        let outline = file([function("route", 1).body([switch(2)
+            .header([ternary(2)])
+            .cases([block([if_(4)]), block([if_(6)])])])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R6 structural +1 switch",
+                "2 R6 structural +1 ?",
+                "4 R6 structural +1 if",
+                "4 R6 nesting +1 if (switch cases @2)",
+                "6 R6 structural +1 if",
+                "6 R6 nesting +1 if (switch cases @2)",
+            ],
+        );
+    }
+
+    #[test]
+    fn nests_catch_body_one_level_and_keeps_the_protected_block_at_the_try_level() {
+        let outline =
+            file(
+                [
+                    function("close", 1)
+                        .body([try_([block([if_(3)])]).catch(4, [block([if_(5)])])]),
+                ],
+            );
+
+        assert_evidence(
+            &outline,
+            [
+                "3 R6 structural +1 if",
+                "4 R6 structural +1 catch",
+                "5 R6 structural +1 if",
+                "5 R6 nesting +1 if (catch body @4)",
+            ],
+        );
+    }
+}
+
 mod r5_nesting_chains {
     use super::*;
 
@@ -179,6 +259,65 @@ mod r7_hybrid_increments {
                 "4 R7 hybrid +1 else",
                 "5 R6 structural +1 if",
                 "5 R6 nesting +2 if (if branch @2 › else branch @4)",
+            ],
+        );
+    }
+
+    #[test]
+    fn charges_else_clause_of_a_loop_at_the_loop_level_and_nests_its_branch() {
+        let outline =
+            file([function("lookup", 1)
+                .body([loop_("for", 2).body([if_(3)]).else_clause(5, [if_(6)])])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "2 R6 structural +1 for",
+                "3 R6 structural +1 if",
+                "3 R6 nesting +1 if (loop body @2)",
+                "5 R7 hybrid +1 else",
+                "6 R6 structural +1 if",
+                "6 R6 nesting +1 if (else branch @5)",
+            ],
+        );
+    }
+
+    #[test]
+    fn charges_else_clause_of_a_try_at_the_try_level_and_nests_its_branch() {
+        let outline = file([function("load", 1).body([try_([block([])])
+            .catch(3, [block([])])
+            .else_clause(5, [ternary(6)])])]);
+
+        assert_evidence(
+            &outline,
+            [
+                "3 R6 structural +1 catch",
+                "5 R7 hybrid +1 else",
+                "6 R6 structural +1 ?",
+                "6 R6 nesting +1 ? (else branch @5)",
+            ],
+        );
+    }
+}
+
+mod r14_score_and_evidence {
+    use super::*;
+
+    #[test]
+    fn lists_evidence_in_source_order_and_sums_it_into_the_score() {
+        let outline = file([function("close", 1).body([try_([block([if_(3)])])
+            .catch(4, [block([if_(5)])])
+            .finally([block([if_(7)])])])]);
+
+        assert_scores(&outline, ["close @1: 5"]);
+        assert_evidence(
+            &outline,
+            [
+                "3 R6 structural +1 if",
+                "4 R6 structural +1 catch",
+                "5 R6 structural +1 if",
+                "5 R6 nesting +1 if (catch body @4)",
+                "7 R6 structural +1 if",
             ],
         );
     }

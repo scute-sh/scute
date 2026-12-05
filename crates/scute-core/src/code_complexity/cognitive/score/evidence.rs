@@ -66,13 +66,21 @@ pub enum LevelKind {
     IfBranch,
     ElseIfBranch,
     ElseBranch,
+    TernaryThen,
+    TernaryElse,
+    SwitchCases,
+    LoopBody,
+    CatchBody,
     FunctionBody,
 }
 
-/// R14: each scored function with its entries, summed.
+/// R14: each scored function with its entries in source order, summed. Entries at the same
+/// position keep the walk's order, so a structural entry comes before its nesting entry.
 pub fn assemble(outline: &Outline, walked: Walked) -> Vec<FunctionScore> {
+    let mut entries = walked.entries;
+    entries.sort_by_key(|entry| entry.at.byte);
     let mut owned: HashMap<FunctionId, Vec<Evidence>> = HashMap::new();
-    for entry in walked.entries {
+    for entry in entries {
         owned.entry(entry.owner).or_default().push(entry.evidence);
     }
     walked

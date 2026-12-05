@@ -1,7 +1,7 @@
 //! Hand-built outlines. A `Node` is an element with its children inline, written in the
 //! same vocabulary as the outline; `file` flattens a tree of them into an `Outline`.
 
-use crate::code_complexity::cognitive::kind::{ElsePart, Kind, Naming};
+use crate::code_complexity::cognitive::kind::{Catch, ElseClause, ElsePart, Kind, Naming};
 use crate::code_complexity::cognitive::outline::{Element, ElementId, Mark, Outline, Position};
 use crate::code_complexity::cognitive::score::{
     Detail, Evidence, FunctionScore, Level, LevelKind, score,
@@ -33,6 +33,51 @@ pub fn function(name: &str, line: u32) -> Node {
             },
             header: vec![],
             body: vec![],
+        },
+        rest: vec![],
+    }
+}
+
+/// A conditional expression, located at its `?`.
+pub fn ternary(line: u32) -> Node {
+    Node {
+        kind: Kind::Ternary {
+            operator: mark(line, "?"),
+            then_branch: vec![],
+            else_branch: vec![],
+        },
+        rest: vec![],
+    }
+}
+
+pub fn switch(line: u32) -> Node {
+    Node {
+        kind: Kind::Switch {
+            keyword: mark(line, "switch"),
+            cases: vec![],
+        },
+        rest: vec![],
+    }
+}
+
+/// A `try` protecting `nodes`.
+pub fn try_(nodes: impl IntoIterator<Item = Node>) -> Node {
+    Node {
+        kind: Kind::Try {
+            catches: vec![],
+            else_clause: None,
+        },
+        rest: nodes.into_iter().collect(),
+    }
+}
+
+/// A loop spelled `keyword`: `for`, `while`, `do`.
+pub fn loop_(keyword: &str, line: u32) -> Node {
+    Node {
+        kind: Kind::Loop {
+            keyword: mark(line, keyword),
+            body: vec![],
+            else_clause: None,
         },
         rest: vec![],
     }
@@ -85,7 +130,9 @@ impl Node {
     /// A conditional's then-branch.
     pub fn then(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
         match &mut self.kind {
-            Kind::Conditional { then_branch, .. } => then_branch.extend(nodes),
+            Kind::Conditional { then_branch, .. } | Kind::Ternary { then_branch, .. } => {
+                then_branch.extend(nodes);
+            }
             other => panic!("{other:?} has no then-branch"),
         }
         self
@@ -125,10 +172,59 @@ impl Node {
         self
     }
 
+    /// A ternary's else-branch.
+    pub fn otherwise(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        match &mut self.kind {
+            Kind::Ternary { else_branch, .. } => else_branch.extend(nodes),
+            other => panic!("{other:?} has no else-branch"),
+        }
+        self
+    }
+
+    /// A switch's cases.
+    pub fn cases(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        match &mut self.kind {
+            Kind::Switch { cases, .. } => cases.extend(nodes),
+            other => panic!("{other:?} has no cases"),
+        }
+        self
+    }
+
+    /// A catch clause of a `try`, holding `body`.
+    pub fn catch(mut self, line: u32, body: impl IntoIterator<Item = Node>) -> Self {
+        match &mut self.kind {
+            Kind::Try { catches, .. } => catches.push(Catch {
+                keyword: mark(line, "catch"),
+                body: body.into_iter().collect(),
+            }),
+            other => panic!("{other:?} has no catch clauses"),
+        }
+        self
+    }
+
+    /// A `try`'s `finally` block: plain code at the `try`'s level.
+    pub fn finally(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
+        self.rest.extend(nodes);
+        self
+    }
+
+    /// The `else` of a loop or a `try`, holding `branch`.
+    pub fn else_clause(mut self, line: u32, branch: impl IntoIterator<Item = Node>) -> Self {
+        let clause = Some(ElseClause {
+            keyword: mark(line, "else"),
+            branch: branch.into_iter().collect(),
+        });
+        match &mut self.kind {
+            Kind::Loop { else_clause, .. } | Kind::Try { else_clause, .. } => *else_clause = clause,
+            other => panic!("{other:?} has no else clause"),
+        }
+        self
+    }
+
     /// A function's or a loop's body.
     pub fn body(mut self, nodes: impl IntoIterator<Item = Node>) -> Self {
         match &mut self.kind {
-            Kind::Function { body, .. } => body.extend(nodes),
+            Kind::Function { body, .. } | Kind::Loop { body, .. } => body.extend(nodes),
             other => panic!("{other:?} has no body"),
         }
         self
@@ -174,6 +270,41 @@ fn add(outline: &mut Outline, node: Node) -> ElementId {
                 content: add_all(outline, e.content),
             }),
         },
+        Kind::Ternary {
+            operator,
+            then_branch,
+            else_branch,
+        } => Kind::Ternary {
+            operator,
+            then_branch: add_all(outline, then_branch),
+            else_branch: add_all(outline, else_branch),
+        },
+        Kind::Switch { keyword, cases } => Kind::Switch {
+            keyword,
+            cases: add_all(outline, cases),
+        },
+        Kind::Loop {
+            keyword,
+            body,
+            else_clause,
+        } => Kind::Loop {
+            keyword,
+            body: add_all(outline, body),
+            else_clause: else_clause.map(|clause| add_else_clause(outline, clause)),
+        },
+        Kind::Try {
+            catches,
+            else_clause,
+        } => Kind::Try {
+            catches: catches
+                .into_iter()
+                .map(|catch| Catch {
+                    keyword: catch.keyword,
+                    body: add_all(outline, catch.body),
+                })
+                .collect(),
+            else_clause: else_clause.map(|clause| add_else_clause(outline, clause)),
+        },
         Kind::Neutral { parts } => Kind::Neutral {
             parts: add_all(outline, parts),
         },
@@ -181,6 +312,16 @@ fn add(outline: &mut Outline, node: Node) -> ElementId {
     let rest = add_all(outline, node.rest);
     outline.elements.push(Element { kind, rest });
     ElementId::new(outline.elements.len() - 1)
+}
+
+fn add_else_clause(
+    outline: &mut Outline,
+    clause: ElseClause<Node, Mark>,
+) -> ElseClause<ElementId, Mark> {
+    ElseClause {
+        keyword: clause.keyword,
+        branch: add_all(outline, clause.branch),
+    }
 }
 
 fn add_all(outline: &mut Outline, nodes: Vec<Node>) -> Vec<ElementId> {
@@ -239,6 +380,11 @@ fn level_name(kind: LevelKind) -> &'static str {
         LevelKind::IfBranch => "if branch",
         LevelKind::ElseIfBranch => "else-if branch",
         LevelKind::ElseBranch => "else branch",
+        LevelKind::TernaryThen => "ternary then-branch",
+        LevelKind::TernaryElse => "ternary else-branch",
+        LevelKind::SwitchCases => "switch cases",
+        LevelKind::LoopBody => "loop body",
+        LevelKind::CatchBody => "catch body",
         LevelKind::FunctionBody => "function body",
     }
 }

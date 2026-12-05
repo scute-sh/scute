@@ -1,10 +1,15 @@
-use super::evidence::{Detail, Evidence, Level, LevelKind, Rule};
-use crate::code_complexity::cognitive::kind::{ElsePart, Kind, Label};
-use crate::code_complexity::cognitive::outline::{ElementId, FunctionId, Mark, Outline};
+mod chain;
+
+use crate::code_complexity::cognitive::kind::{Catch, ElseClause, Kind};
+use crate::code_complexity::cognitive::outline::{ElementId, FunctionId, Mark, Outline, Position};
+use crate::code_complexity::cognitive::score::evidence::{
+    Detail, Evidence, Level, LevelKind, Rule,
+};
 
 /// An increment, owned by the scored function it belongs to.
 pub struct Entry {
     pub owner: FunctionId,
+    pub at: Position,
     pub evidence: Evidence,
 }
 
@@ -41,10 +46,34 @@ impl Walk<'_> {
         let element = self.outline.element(id);
         match &element.kind {
             Kind::Function { .. } => self.function(id),
-            Kind::Conditional { keyword, .. } => {
-                self.structural(keyword);
-                self.clause(id, level(LevelKind::IfBranch, keyword));
+            Kind::Conditional { .. } => self.chain(id),
+            Kind::Ternary {
+                operator,
+                then_branch,
+                else_branch,
+            } => self.structure(
+                operator,
+                &element.rest,
+                &[
+                    (LevelKind::TernaryThen, then_branch),
+                    (LevelKind::TernaryElse, else_branch),
+                ],
+            ),
+            Kind::Switch { keyword, cases } => {
+                self.structure(keyword, &element.rest, &[(LevelKind::SwitchCases, cases)]);
             }
+            Kind::Loop {
+                keyword,
+                body,
+                else_clause,
+            } => {
+                self.structure(keyword, &element.rest, &[(LevelKind::LoopBody, body)]);
+                self.standalone_else(else_clause.as_ref());
+            }
+            Kind::Try {
+                catches,
+                else_clause,
+            } => self.try_(&element.rest, catches, else_clause.as_ref()),
             Kind::Neutral { .. } => self.region(&element.rest),
         }
     }
@@ -74,60 +103,39 @@ impl Walk<'_> {
         self.callers.pop();
     }
 
-    /// R3: one clause of a chain. Its condition sits at the chain's level and its branch one level
-    /// deeper. Its else part continues the chain or closes it.
-    fn clause(&mut self, conditional: ElementId, branch: Level) {
-        let element = self.outline.element(conditional);
-        let Kind::Conditional {
-            keyword,
-            then_branch,
-            else_part,
-        } = &element.kind
-        else {
-            unreachable!("a conditional element")
-        };
-        self.region(&element.rest);
-        self.governed(branch, then_branch);
-        let Some(else_part) = else_part else { return };
-        if let Some(next) = self.joined_conditional(else_part) {
-            self.else_if_clause(next, else_part.keyword.as_ref());
-        } else {
-            let at = else_part.keyword.as_ref().unwrap_or(keyword);
-            self.else_clause(at, &else_part.content);
+    /// R6 at `at`, its header at its own level (D2), and each governed region one level deeper (R4).
+    fn structure(
+        &mut self,
+        at: &Mark,
+        header: &[ElementId],
+        governed: &[(LevelKind, &Vec<ElementId>)],
+    ) {
+        self.structural(at);
+        self.region(header);
+        for (kind, region) in governed {
+            self.governed(level(*kind, at), region);
         }
     }
 
-    /// R3 step 2: the conditional an else part joins to the chain, when it holds only that
-    /// conditional and no block.
-    fn joined_conditional(&self, else_part: &ElsePart<ElementId, Mark>) -> Option<ElementId> {
-        match else_part.content.as_slice() {
-            [only] if !else_part.is_block && self.is_conditional(*only) => Some(*only),
-            _ => None,
+    /// C16, C14: the protected block and `finally` are plain, each catch clause is a structure.
+    fn try_(
+        &mut self,
+        plain: &[ElementId],
+        catches: &[Catch<ElementId, Mark>],
+        else_clause: Option<&ElseClause<ElementId, Mark>>,
+    ) {
+        self.region(plain);
+        for catch in catches {
+            self.structure(&catch.keyword, &[], &[(LevelKind::CatchBody, &catch.body)]);
         }
+        self.standalone_else(else_clause);
     }
 
-    fn is_conditional(&self, id: ElementId) -> bool {
-        matches!(self.outline.element(id).kind, Kind::Conditional { .. })
-    }
-
-    /// R7, located at the merged conditional (C31) and labelled with the else's and the
-    /// conditional's words.
-    fn else_if_clause(&mut self, conditional: ElementId, else_keyword: Option<&Mark>) {
-        let Kind::Conditional { keyword, .. } = &self.outline.element(conditional).kind else {
-            unreachable!("a conditional element")
-        };
-        let merged = Mark {
-            at: keyword.at,
-            label: else_if_label(else_keyword, keyword),
-        };
-        self.entry(&merged, 1, Rule::R7, Detail::None);
-        self.clause(conditional, level(LevelKind::ElseIfBranch, &merged));
-    }
-
-    /// R7: an else clause and its branch.
-    fn else_clause(&mut self, at: &Mark, branch: &[ElementId]) {
-        self.entry(at, 1, Rule::R7, Detail::None);
-        self.governed(level(LevelKind::ElseBranch, at), branch);
+    /// D14: the else clause of a loop or a `try`, at that structure's level.
+    fn standalone_else(&mut self, clause: Option<&ElseClause<ElementId, Mark>>) {
+        if let Some(clause) = clause {
+            self.else_clause(&clause.keyword, &clause.branch);
+        }
     }
 
     /// R1: the scored function, the outermost function around the current element.
@@ -166,6 +174,7 @@ impl Walk<'_> {
         let Some(owner) = self.owner() else { return };
         self.walked.entries.push(Entry {
             owner,
+            at: at.at,
             evidence: Evidence {
                 rule,
                 line: at.at.line,
@@ -182,13 +191,5 @@ fn level(kind: LevelKind, opened_by: &Mark) -> Level {
         kind,
         line: opened_by.at.line,
         label: opened_by.label.clone(),
-    }
-}
-
-/// The else-if's words: the else keyword's and the conditional's, or the conditional's alone.
-fn else_if_label(else_keyword: Option<&Mark>, conditional: &Mark) -> Label {
-    match else_keyword {
-        Some(keyword) => format!("{} {}", keyword.label, conditional.label).into(),
-        None => conditional.label.clone(),
     }
 }
