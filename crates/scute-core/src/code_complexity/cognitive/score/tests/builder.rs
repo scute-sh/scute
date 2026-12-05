@@ -1,7 +1,7 @@
 //! Hand-built outlines. A `Node` is an element with its children inline, written in the
 //! same vocabulary as the outline; `file` flattens a tree of them into an `Outline`.
 
-use crate::code_complexity::cognitive::kind::{Kind, Naming};
+use crate::code_complexity::cognitive::kind::{ElsePart, Kind, Naming};
 use crate::code_complexity::cognitive::outline::{Element, ElementId, Mark, Outline, Position};
 use crate::code_complexity::cognitive::score::{
     Detail, Evidence, FunctionScore, Level, LevelKind, score,
@@ -38,6 +38,14 @@ pub fn function(name: &str, line: u32) -> Node {
     }
 }
 
+/// Neutral code holding `nodes`: a block, a `try`, a label.
+pub fn block(nodes: impl IntoIterator<Item = Node>) -> Node {
+    Node {
+        kind: Kind::Neutral { parts: vec![] },
+        rest: nodes.into_iter().collect(),
+    }
+}
+
 /// A function with no name.
 pub fn lambda(line: u32) -> Node {
     Node {
@@ -52,10 +60,16 @@ pub fn lambda(line: u32) -> Node {
 }
 
 pub fn if_(line: u32) -> Node {
+    conditional(line, "if")
+}
+
+/// A conditional spelled `keyword`: `if`, `elif`, `IF`, `unless`.
+pub fn conditional(line: u32, keyword: &str) -> Node {
     Node {
         kind: Kind::Conditional {
-            keyword: mark(line, "if"),
+            keyword: mark(line, keyword),
             then_branch: vec![],
+            else_part: None,
         },
         rest: vec![],
     }
@@ -73,6 +87,40 @@ impl Node {
         match &mut self.kind {
             Kind::Conditional { then_branch, .. } => then_branch.extend(nodes),
             other => panic!("{other:?} has no then-branch"),
+        }
+        self
+    }
+
+    /// An `else` holding a block of `nodes`.
+    pub fn else_block(self, line: u32, nodes: impl IntoIterator<Item = Node>) -> Self {
+        self.else_part(Some(mark(line, "else")), true, vec![block(nodes)])
+    }
+
+    /// An `else` holding only `conditional`, with no block around it.
+    pub fn else_if(self, line: u32, conditional: Node) -> Self {
+        self.else_part(Some(mark(line, "else")), false, vec![conditional])
+    }
+
+    /// An else-if spelled with one keyword: an else part with no keyword of its own.
+    pub fn elif(self, conditional: Node) -> Self {
+        self.else_part(None, false, vec![conditional])
+    }
+
+    /// An `else` holding `nodes` with no block around them.
+    pub fn else_(self, line: u32, nodes: impl IntoIterator<Item = Node>) -> Self {
+        self.else_part(Some(mark(line, "else")), false, nodes.into_iter().collect())
+    }
+
+    fn else_part(mut self, keyword: Option<Mark>, is_block: bool, content: Vec<Node>) -> Self {
+        match &mut self.kind {
+            Kind::Conditional { else_part, .. } => {
+                *else_part = Some(ElsePart {
+                    keyword,
+                    is_block,
+                    content,
+                });
+            }
+            other => panic!("{other:?} has no else part"),
         }
         self
     }
@@ -116,9 +164,15 @@ fn add(outline: &mut Outline, node: Node) -> ElementId {
         Kind::Conditional {
             keyword,
             then_branch,
+            else_part,
         } => Kind::Conditional {
             keyword,
             then_branch: add_all(outline, then_branch),
+            else_part: else_part.map(|e| ElsePart {
+                keyword: e.keyword,
+                is_block: e.is_block,
+                content: add_all(outline, e.content),
+            }),
         },
         Kind::Neutral { parts } => Kind::Neutral {
             parts: add_all(outline, parts),
@@ -183,6 +237,8 @@ fn chain(levels: &[Level]) -> String {
 fn level_name(kind: LevelKind) -> &'static str {
     match kind {
         LevelKind::IfBranch => "if branch",
+        LevelKind::ElseIfBranch => "else-if branch",
+        LevelKind::ElseBranch => "else branch",
         LevelKind::FunctionBody => "function body",
     }
 }

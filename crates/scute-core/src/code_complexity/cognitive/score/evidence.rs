@@ -23,6 +23,7 @@ pub struct Evidence {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rule {
     R6,
+    R7,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,14 +38,16 @@ pub enum Detail {
 pub enum IncrementKind {
     Structural,
     Nesting,
+    Hybrid,
 }
 
 impl Evidence {
     /// C29, derived from the rule and the detail.
     pub fn kind(&self) -> IncrementKind {
-        match self.detail {
-            Detail::Nesting(_) => IncrementKind::Nesting,
-            Detail::None => IncrementKind::Structural,
+        match (self.rule, &self.detail) {
+            (Rule::R6, Detail::Nesting(_)) => IncrementKind::Nesting,
+            (Rule::R6, _) => IncrementKind::Structural,
+            (Rule::R7, _) => IncrementKind::Hybrid,
         }
     }
 }
@@ -61,6 +64,8 @@ pub struct Level {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LevelKind {
     IfBranch,
+    ElseIfBranch,
+    ElseBranch,
     FunctionBody,
 }
 

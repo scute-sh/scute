@@ -16,7 +16,11 @@ pub enum Kind<P, M> {
         body: Vec<P>,
     },
     /// C8. The else part is read by R3.
-    Conditional { keyword: M, then_branch: Vec<P> },
+    Conditional {
+        keyword: M,
+        then_branch: Vec<P>,
+        else_part: Option<ElsePart<P, M>>,
+    },
     /// Everything that earns nothing and opens no level.
     Neutral { parts: Vec<P> },
 }
@@ -26,4 +30,16 @@ pub enum Kind<P, M> {
 pub struct Naming<M> {
     /// Its declared name: `function walk`, a method's name, `class Cart`.
     pub declared: Option<M>,
+}
+
+/// A conditional's else part, as written (C9, C10). Whether it becomes an else-if clause
+/// or an else clause is R3's decision.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElsePart<P, M> {
+    /// The else part's own keyword. `None` when it has none, as when one keyword spells
+    /// the else and the if together (e.g. `elif`).
+    pub keyword: Option<M>,
+    pub is_block: bool,
+    /// One element per item the else part holds, so R3's "exactly one element" is countable.
+    pub content: Vec<P>,
 }
