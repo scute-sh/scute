@@ -12,6 +12,8 @@ pub struct FunctionNames {
 
 struct FunctionName {
     own: Name,
+    /// Where the function itself starts: its first token.
+    start: usize,
     /// For a function no function encloses: the named groupings around it, then its own name.
     reported: Option<String>,
 }
@@ -76,6 +78,12 @@ impl FunctionNames {
         &self.function(f).own.at
     }
 
+    /// Where the function itself starts, to order functions whose names are written at the same
+    /// place, such as two callbacks of one call.
+    pub fn start(&self, f: FunctionId) -> usize {
+        self.function(f).start
+    }
+
     /// The function's own name, or its label when it has none.
     pub fn own(&self, f: FunctionId) -> &str {
         &self.function(f).own.text
@@ -100,7 +108,14 @@ impl FunctionNames {
             Kind::Function { mark, naming, .. } => {
                 let own = own_name(naming).unwrap_or_else(|| Name::of(mark));
                 let reported = (!enclosed).then(|| reported_name(path, &own.text));
-                self.functions.insert(id, FunctionName { own, reported });
+                self.functions.insert(
+                    id,
+                    FunctionName {
+                        own,
+                        start: mark.at.byte,
+                        reported,
+                    },
+                );
                 true
             }
             Kind::Grouping { naming } if !enclosed => {

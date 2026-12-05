@@ -174,3 +174,17 @@ fn labels_level_of_a_named_nested_function_with_the_word_for_the_function_not_it
         ],
     );
 }
+
+#[test]
+fn reports_functions_named_at_the_same_call_in_the_order_they_start() {
+    // p.then(ok => { if (a) {} },
+    //   err => { if (b) {} if (c) {} })
+    let ok = arrow((1, 7)).passed_to(1, "p.then").body([if_((1, 16))]);
+    let err = arrow(2)
+        .passed_to(1, "p.then")
+        .position(1)
+        .body([if_((2, 9)), if_((2, 20))]);
+    let outline = file([err, ok]);
+
+    assert_scores(&outline, ["p.then @1: 1", "p.then @1: 2"]);
+}

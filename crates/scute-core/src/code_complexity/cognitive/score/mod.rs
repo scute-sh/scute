@@ -42,7 +42,7 @@ fn assemble(
     for entry in entries {
         owned.entry(entry.owner).or_default().push(entry.evidence);
     }
-    scored.sort_by_key(|&f| names.location(f).at.byte);
+    scored.sort_by_key(|&f| (names.location(f).at.byte, names.start(f)));
     scored
         .into_iter()
         .map(|f| {
