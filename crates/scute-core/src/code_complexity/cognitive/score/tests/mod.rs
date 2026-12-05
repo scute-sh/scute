@@ -3,6 +3,7 @@ mod depth;
 mod expect;
 mod malformed;
 mod names;
+mod nesting_model;
 mod paths;
 mod properties;
 mod scoring;

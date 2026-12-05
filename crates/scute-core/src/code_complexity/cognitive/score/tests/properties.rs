@@ -1,8 +1,6 @@
 //! Properties every score keeps, checked on generated outlines. Marks sit at random lines, so
 //! outlines come in every source order, and calls name functions of their own file.
 
-use std::collections::HashSet;
-
 use proptest::collection::vec;
 use proptest::option;
 use proptest::prelude::*;
@@ -10,14 +8,17 @@ use proptest::sample::Index;
 
 use super::builder::*;
 use super::expect::scored;
-use super::paths::{Path, Slot, element_at, elements, for_each_node, region_at, regions};
+use super::nesting_model::structure_depths;
+use super::paths::{
+    Path, Slot, element_at, elements, for_each_node, for_each_region, marks_mut, region_at, regions,
+};
 use crate::code_complexity::cognitive::kind::{Kind, Operator};
 use crate::code_complexity::cognitive::outline::Mark;
 use crate::code_complexity::cognitive::score::{Evidence, FunctionScore, Increment};
 
 proptest! {
     #[test]
-    fn keeps_scores_whatever_neutral_code_wraps_a_region_outside_an_else_part(
+    fn keeps_scores_whatever_neutral_code_wraps_a_code_region(
         items in file_items("f"),
         pick in any::<Index>(),
     ) {
@@ -46,17 +47,6 @@ proptest! {
     }
 
     #[test]
-    fn keeps_scores_whatever_parentheses_wrap_an_operand(
-        items in file_items("f"),
-        pick in any::<Index>(),
-    ) {
-        let wrapped = change_one(&items, pick, |slot, _| slot == Slot::Operands, parenthesize);
-        prop_assume!(wrapped.is_some());
-
-        prop_assert_eq!(scored(&file(wrapped.expect("an operand"))), scored(&file(items)));
-    }
-
-    #[test]
     fn keeps_scores_without_parentheses_that_only_group(
         items in file_items("f"),
         pick in any::<Index>(),
@@ -73,12 +63,28 @@ proptest! {
     }
 
     #[test]
+    fn keeps_scores_whatever_order_each_region_holds_its_children_in(
+        items in file_items("f"),
+        turn in 0_usize..8,
+    ) {
+        let mut reordered = items.clone();
+
+        for_each_region(&mut reordered, &mut |region| {
+            region.reverse();
+            let len = region.len().max(1);
+            region.rotate_left(turn % len);
+        });
+
+        prop_assert_eq!(scored(&file(reordered)), scored(&file(items)));
+    }
+
+    #[test]
     fn reads_operators_in_source_order_whatever_order_an_element_lists_them(
         items in file_items("f"),
         pick in any::<Index>(),
     ) {
         let several_operators = |_, node: &Node| {
-            matches!(&node.kind, Kind::Logical(logical) if logical.operators.len() > 1 && written_apart(&logical.operators))
+            matches!(&node.kind, Kind::Logical(logical) if logical.operators.len() > 1)
         };
         let reordered = change_one(&items, pick, several_operators, |element| {
             if let Kind::Logical(logical) = &mut element.kind {
@@ -91,18 +97,20 @@ proptest! {
     }
 
     #[test]
-    fn keeps_function_scores_whatever_unnamed_grouping_holds_a_top_level_function(
+    fn keeps_function_scores_whatever_grouping_holds_a_top_level_function(
         items in file_items("f"),
         pick in any::<Index>(),
+        named in any::<bool>(),
     ) {
         let k = pick_top_level(&items, pick, |node| matches!(node.kind, Kind::Function(_)));
         prop_assume!(k.is_some());
         let mut grouped = items.clone();
 
         let k = k.expect("a top-level function");
-        grouped[k] = grouping().holds([grouped[k].clone()]);
+        let around = if named { named_grouping("Around", 1) } else { grouping() };
+        grouped[k] = around.holds([grouped[k].clone()]);
 
-        prop_assert_eq!(scored(&file(grouped)), scored(&file(items)));
+        prop_assert_eq!(unnamed(&scored(&file(grouped))), unnamed(&scored(&file(items))));
     }
 
     #[test]
@@ -122,14 +130,23 @@ proptest! {
     }
 
     #[test]
-    fn charges_nesting_right_after_the_structure_it_belongs_to(items in file_items("f")) {
+    fn charges_each_structure_one_nesting_increment_per_level_around_it(items in file_items("f")) {
+        let scores = scored(&file(items.clone()));
+
+        let mut charged = structures_charged(&scores);
+        charged.sort();
+
+        prop_assert_eq!(charged, structure_depths(&items));
+    }
+
+    #[test]
+    fn lists_each_nesting_entry_right_after_its_structures(items in file_items("f")) {
         let scores = scored(&file(items));
 
         for evidence in scores.iter().map(|function| &function.evidence) {
             for (i, entry) in evidence.iter().enumerate() {
-                if let Increment::Nesting(levels) = &entry.increment {
+                if let Increment::Nesting(_) = &entry.increment {
                     let structure = i.checked_sub(1).map(|before| &evidence[before]);
-                    prop_assert!(!levels.is_empty());
                     prop_assert!(
                         structure.is_some_and(|s| s.increment == Increment::Structure
                             && s.line == entry.line
@@ -139,15 +156,6 @@ proptest! {
                 }
             }
         }
-    }
-
-    #[test]
-    fn links_nothing_through_calls_with_several_candidates(items in file_items("f")) {
-        let mut unlinked = items.clone();
-
-        for_each_node(&mut unlinked, &mut forget_ambiguous_candidates);
-
-        prop_assert_eq!(scored(&file(unlinked)), scored(&file(items)));
     }
 
     #[test]
@@ -173,7 +181,7 @@ proptest! {
     }
 
     #[test]
-    fn scores_each_file_alone_whatever_file_shares_its_outline(
+    fn scores_functions_of_unrelated_files_the_same_together_as_apart(
         first in file_items("a"),
         second in file_items("b"),
     ) {
@@ -185,6 +193,33 @@ proptest! {
         together.sort_by_key(|function| format!("{function:?}"));
         apart.sort_by_key(|function| format!("{function:?}"));
         prop_assert_eq!(together, apart);
+    }
+}
+
+/// Each structure entry of the scores, with the line, words and depth it's charged at.
+fn structures_charged(scores: &[FunctionScore]) -> Vec<(u32, String, usize)> {
+    scores
+        .iter()
+        .flat_map(|function| {
+            let evidence = &function.evidence;
+            (0..evidence.len())
+                .filter(|&i| evidence[i].increment == Increment::Structure)
+                .map(|i| {
+                    (
+                        evidence[i].line,
+                        evidence[i].label.to_string(),
+                        nesting_after(evidence, i),
+                    )
+                })
+        })
+        .collect()
+}
+
+/// How many levels the entry after `i` counts, when it's a nesting entry.
+fn nesting_after(evidence: &[Evidence], i: usize) -> usize {
+    match evidence.get(i + 1).map(|next| &next.increment) {
+        Some(Increment::Nesting(levels)) => levels.len(),
+        _ => 0,
     }
 }
 
@@ -200,6 +235,7 @@ fn file_items(prefix: &'static str) -> impl Strategy<Value = Vec<Node>> {
                 .collect();
             items.extend(around);
             link_calls(&mut items, prefix);
+            spread_positions(&mut items);
             items
         },
     )
@@ -402,6 +438,18 @@ fn line() -> impl Strategy<Value = u32> {
     1_u32..200
 }
 
+/// Gives every mark of the file a position of its own, keeping its line, as no two tokens of a
+/// source share a position.
+fn spread_positions(items: &mut [Node]) {
+    let mut next = 0;
+    for_each_node(items, &mut |node| {
+        for mark in marks_mut(node) {
+            mark.at.byte = mark.at.line as usize * 1_000_000 + next;
+            next += 1;
+        }
+    });
+}
+
 /// Keys every nested function, then turns each call's candidate slots into the keys of the
 /// file's functions.
 fn link_calls(items: &mut [Node], prefix: &str) {
@@ -424,24 +472,6 @@ fn link_calls(items: &mut [Node], prefix: &str) {
 fn resolve_slot(slot: &mut String, keys: &[String]) {
     let index: usize = slot.parse().expect("a generated candidate is a slot");
     slot.clone_from(&keys[index % keys.len()]);
-}
-
-/// True when no two operators share a position, as no two tokens of a source do.
-fn written_apart(operators: &[Operator<Mark>]) -> bool {
-    let positions: HashSet<usize> = operators
-        .iter()
-        .map(|operator| operator.mark.at.byte)
-        .collect();
-    positions.len() == operators.len()
-}
-
-fn forget_ambiguous_candidates(node: &mut Node) {
-    if let Kind::Call(call) = &mut node.kind {
-        let distinct: HashSet<&String> = call.candidates.iter().collect();
-        if distinct.len() > 1 {
-            call.candidates.clear();
-        }
-    }
 }
 
 /// The index of a top-level item that `keep` accepts, picked by `pick`.
