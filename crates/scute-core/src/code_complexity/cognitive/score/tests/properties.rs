@@ -1,6 +1,8 @@
 //! The model's 4.2 properties, on generated outlines. Marks sit at random lines, so outlines
 //! come in every source order, and calls name the top-level functions of their file.
 
+use std::collections::HashSet;
+
 use proptest::collection::vec;
 use proptest::option;
 use proptest::prelude::*;
@@ -286,10 +288,9 @@ fn parenthesize_own_operand(node: &mut Node, target: &mut usize) -> bool {
 }
 
 fn forget_ambiguous_candidates(node: &mut Node) {
-    if let Kind::Call { candidates, .. } = &mut node.kind
-        && candidates.len() > 1
-    {
-        candidates.clear();
+    let distinct: HashSet<&String> = node.candidates.iter().collect();
+    if distinct.len() > 1 {
+        node.candidates.clear();
     }
     for (_, region) in node.regions_mut() {
         region.iter_mut().for_each(forget_ambiguous_candidates);

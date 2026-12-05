@@ -634,6 +634,14 @@ mod r12_recursion {
     }
 
     #[test]
+    fn links_call_that_lists_its_only_candidate_twice() {
+        let outline =
+            file([function("fib", 1).body([call(2, "fib(…)").candidates(["fib", "fib"])])]);
+
+        assert_evidence(&outline, ["2 R12 fundamental +1 fib(…) (fib @1 > fib @1)"]);
+    }
+
+    #[test]
     fn links_no_call_that_has_several_candidates() {
         let outline = file([
             function("append", 1).body([call(1, "append(…)").candidates(["append", "append2"])]),

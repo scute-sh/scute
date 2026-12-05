@@ -15,7 +15,7 @@ pub struct Node {
     /// How calls name this function as their candidate.
     key: Option<String>,
     /// The keys of the functions this call may make run.
-    candidates: Vec<String>,
+    pub(super) candidates: Vec<String>,
 }
 
 /// How many columns a line holds. Marks sort by line, then column.

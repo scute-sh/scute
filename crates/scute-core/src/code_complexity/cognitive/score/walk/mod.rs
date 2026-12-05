@@ -193,11 +193,11 @@ impl Walk<'_> {
 
     /// C27, D10: only a call with exactly one candidate links.
     fn call(&mut self, mark: &Mark, candidates: &[FunctionId]) {
-        if let [target] = candidates {
+        if let Some(target) = only_candidate(candidates) {
             self.walked.calls.push(CallMade {
                 by: self.callers.clone(),
                 mark: mark.clone(),
-                target: *target,
+                target,
             });
         }
     }
@@ -256,4 +256,10 @@ fn level(kind: LevelKind, opened_by: &Mark) -> Level {
         line: opened_by.at.line,
         label: opened_by.label.clone(),
     }
+}
+
+/// The one function a call may make run, however many times its candidates list it.
+fn only_candidate(candidates: &[FunctionId]) -> Option<FunctionId> {
+    let (&first, others) = candidates.split_first()?;
+    others.iter().all(|&other| other == first).then_some(first)
 }
