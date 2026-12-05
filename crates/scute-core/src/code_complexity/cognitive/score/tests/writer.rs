@@ -43,7 +43,13 @@ impl Writer {
 
     /// The outline of a file holding one function, `f`, whose body is `body`.
     pub fn function_holding(mut self, body: Vec<ElementId>) -> Outline {
-        let function = self.push(Kind::Function(Function {
+        let function = self.function(body);
+        self.file_holding(vec![function])
+    }
+
+    /// A function declared as `f` on line 1, whose body is `body`.
+    pub fn function(&mut self, body: Vec<ElementId>) -> FunctionId {
+        self.push(Kind::Function(Function {
             mark: mark(1, "function"),
             naming: Naming {
                 declared: Some(mark(1, "f")),
@@ -51,8 +57,7 @@ impl Writer {
             },
             header: vec![],
             body,
-        }));
-        self.file_holding(vec![function])
+        }))
     }
 
     /// The outline of a file whose root holds `items`.

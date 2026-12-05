@@ -55,10 +55,16 @@ pub struct Element {
     pub rest: Vec<ElementId>,
 }
 
-/// A file's code as a tree of elements: every element is reached from `root` at most once,
-/// through the parts its parent claims or its parent's `rest`, and every id is an index of
-/// `elements`. The scorer reports an outline that breaks this instead of scoring it. Children may
-/// sit in any order, since source order is read from positions.
+/// A file's code as a tree of elements. The scorer checks that it is one, and reports the first
+/// element that breaks it instead of scoring the outline:
+///
+/// - every id, the root's and every candidate's included, names one of `elements`;
+/// - every element is reached from `root` exactly once, through the parts its parent claims or
+///   its parent's `rest`, so a function that only a call names isn't part of the tree;
+/// - every candidate of a call is a `Function` element.
+///
+/// Ids are 32 bits wide, so an outline holds fewer than 2^32 elements. Children may sit in any
+/// order, since source order is read from positions.
 #[derive(Debug)]
 pub struct Outline {
     pub elements: Vec<Element>,
@@ -71,5 +77,10 @@ impl Outline {
     /// The element `id` names, if the outline has it.
     pub fn element(&self, id: ElementId) -> Option<&Element> {
         self.elements.get(id.index())
+    }
+
+    /// The id of every element, in order.
+    pub fn ids(&self) -> impl Iterator<Item = ElementId> {
+        (0..=u32::MAX).map(ElementId).take(self.elements.len())
     }
 }

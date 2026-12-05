@@ -15,7 +15,7 @@ pub use evidence::{
     Evidence, FunctionRef, FunctionScore, Increment, IncrementType, Level, Levels, Region,
     ReportedName,
 };
-pub use malformed::MalformedOutline;
+pub use malformed::{Holder, MalformedOutline};
 
 use super::outline::{FunctionId, Outline};
 use entry::Entry;

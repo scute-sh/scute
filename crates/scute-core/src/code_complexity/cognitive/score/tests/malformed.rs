@@ -1,22 +1,30 @@
 //! Outlines that aren't a tree of their own elements, or whose calls name something that isn't a
-//! function: the scorer reports the element that breaks the outline instead of scoring it.
+//! function: the scorer reports the element that breaks the outline, and what holds it, instead
+//! of scoring it.
 
-use super::builder::mark;
+use test_case::test_case;
+
+use super::builder::{and, mark};
 use super::writer::Writer;
 use crate::code_complexity::cognitive::kind::{
-    Call, Conditional, Connective, ElsePart, Kind, Logical, Neutral, Operator,
+    Call, Conditional, ElsePart, Kind, Logical, Neutral,
 };
 use crate::code_complexity::cognitive::outline::{ElementId, Outline};
-use crate::code_complexity::cognitive::score::{MalformedOutline, score};
+use crate::code_complexity::cognitive::score::{Holder, MalformedOutline, score};
 
 #[test]
-fn reports_an_id_that_names_no_element() {
+fn reports_an_id_that_names_no_element_with_the_element_holding_it() {
+    let mut writer = Writer::default();
     let missing = ElementId::new(999);
-    let outline = Writer::default().function_holding(vec![missing]);
+    let function = writer.function(vec![missing]);
+    let outline = writer.file_holding(vec![function]);
 
-    assert_eq!(
-        score(&outline),
-        Err(MalformedOutline::MissingElement { id: missing })
+    assert_malformed(
+        &outline,
+        MalformedOutline::MissingElement {
+            id: missing,
+            holder: Holder::Element(function),
+        },
     );
 }
 
@@ -28,21 +36,30 @@ fn reports_a_root_that_names_no_element() {
         root: missing,
     };
 
-    assert_eq!(
-        score(&outline),
-        Err(MalformedOutline::MissingElement { id: missing })
+    assert_malformed(
+        &outline,
+        MalformedOutline::MissingElement {
+            id: missing,
+            holder: Holder::Root,
+        },
     );
 }
 
 #[test]
-fn reports_an_element_two_elements_hold() {
+fn reports_an_element_two_elements_hold_with_both_holders() {
     let mut writer = Writer::default();
-    let shared = writer.conditional(2);
-    let outline = writer.function_holding(vec![shared, shared]);
+    let shared = writer.conditional(3);
+    let first = writer.function(vec![shared]);
+    let second = writer.function(vec![shared]);
+    let outline = writer.file_holding(vec![first, second]);
 
-    assert_eq!(
-        score(&outline),
-        Err(MalformedOutline::ReachedTwice { id: shared })
+    assert_malformed(
+        &outline,
+        MalformedOutline::HeldTwice {
+            id: shared,
+            first: Holder::Element(first),
+            second: Holder::Element(second),
+        },
     );
 }
 
@@ -53,11 +70,16 @@ fn reports_an_element_that_holds_itself() {
     writer.push(Kind::Neutral(Neutral {
         parts: vec![itself],
     }));
-    let outline = writer.function_holding(vec![itself]);
+    let function = writer.function(vec![itself]);
+    let outline = writer.file_holding(vec![function]);
 
-    assert_eq!(
-        score(&outline),
-        Err(MalformedOutline::ReachedTwice { id: itself })
+    assert_malformed(
+        &outline,
+        MalformedOutline::HeldTwice {
+            id: itself,
+            first: Holder::Element(function),
+            second: Holder::Element(itself),
+        },
     );
 }
 
@@ -67,21 +89,22 @@ fn reports_parentheses_that_hold_themselves_inside_an_expression() {
     let parentheses = writer.next_id();
     writer.push_with_rest(Kind::Parentheses, vec![parentheses]);
     let operand = writer.plain();
-    let and = Operator {
-        mark: mark(2, "&&"),
-        connective: Connective::Conjunction,
-    };
     let expression = writer.push_with_rest(
         Kind::Logical(Logical {
-            operators: vec![and],
+            operators: vec![and((2, 3))],
         }),
         vec![operand, parentheses],
     );
-    let outline = writer.function_holding(vec![expression]);
+    let function = writer.function(vec![expression]);
+    let outline = writer.file_holding(vec![function]);
 
-    assert_eq!(
-        score(&outline),
-        Err(MalformedOutline::ReachedTwice { id: parentheses })
+    assert_malformed(
+        &outline,
+        MalformedOutline::HeldTwice {
+            id: parentheses,
+            first: Holder::Element(expression),
+            second: Holder::Element(parentheses),
+        },
     );
 }
 
@@ -98,12 +121,39 @@ fn reports_a_conditional_whose_else_part_holds_it() {
             content: vec![conditional],
         }),
     }));
-    let outline = writer.function_holding(vec![conditional]);
+    let function = writer.function(vec![conditional]);
+    let outline = writer.file_holding(vec![function]);
 
-    assert_eq!(
-        score(&outline),
-        Err(MalformedOutline::ReachedTwice { id: conditional })
+    assert_malformed(
+        &outline,
+        MalformedOutline::HeldTwice {
+            id: conditional,
+            first: Holder::Element(function),
+            second: Holder::Element(conditional),
+        },
     );
+}
+
+#[test]
+fn reports_an_element_the_root_never_reaches() {
+    let mut writer = Writer::default();
+    let unreached = writer.plain();
+    let outline = writer.function_holding(vec![]);
+
+    assert_malformed(&outline, MalformedOutline::Unreached { id: unreached });
+}
+
+#[test]
+fn reports_a_function_only_a_call_names_as_unreached() {
+    let mut writer = Writer::default();
+    let candidate = writer.function(vec![]);
+    let call = writer.push(Kind::Call(Call {
+        mark: mark(2, "go(…)"),
+        candidates: vec![candidate],
+    }));
+    let outline = writer.function_holding(vec![call]);
+
+    assert_malformed(&outline, MalformedOutline::Unreached { id: candidate });
 }
 
 #[test]
@@ -116,17 +166,17 @@ fn reports_a_call_candidate_that_is_no_function() {
     }));
     let outline = writer.function_holding(vec![not_a_function, call]);
 
-    assert_eq!(
-        score(&outline),
-        Err(MalformedOutline::CandidateNotAFunction {
+    assert_malformed(
+        &outline,
+        MalformedOutline::CandidateNotAFunction {
             call,
             candidate: not_a_function,
-        })
+        },
     );
 }
 
 #[test]
-fn reports_a_call_candidate_that_names_no_element() {
+fn reports_a_call_candidate_that_names_no_element_with_the_call() {
     let mut writer = Writer::default();
     let missing = ElementId::new(999);
     let call = writer.push(Kind::Call(Call {
@@ -135,20 +185,48 @@ fn reports_a_call_candidate_that_names_no_element() {
     }));
     let outline = writer.function_holding(vec![call]);
 
-    assert_eq!(
-        score(&outline),
-        Err(MalformedOutline::MissingElement { id: missing })
+    assert_malformed(
+        &outline,
+        MalformedOutline::MissingElement {
+            id: missing,
+            holder: Holder::Element(call),
+        },
     );
 }
 
-#[test]
-fn names_the_element_that_breaks_the_outline_in_its_message() {
-    let malformed = MalformedOutline::ReachedTwice {
+#[test_case(
+    MalformedOutline::MissingElement { id: ElementId::new(9), holder: Holder::Element(ElementId::new(2)) },
+    "element #2 refers to element #9, which isn't in the outline" ;
+    "an element that names no element"
+)]
+#[test_case(
+    MalformedOutline::MissingElement { id: ElementId::new(0), holder: Holder::Root },
+    "the outline's root refers to element #0, which isn't in the outline" ;
+    "a root that names no element"
+)]
+#[test_case(
+    MalformedOutline::HeldTwice {
         id: ElementId::new(7),
-    };
+        first: Holder::Element(ElementId::new(3)),
+        second: Holder::Element(ElementId::new(5)),
+    },
+    "element #7 is held by element #3 and again by element #5: the outline isn't a tree" ;
+    "an element held twice"
+)]
+#[test_case(
+    MalformedOutline::Unreached { id: ElementId::new(4) },
+    "element #4 isn't reached from the outline's root" ;
+    "an element never reached"
+)]
+#[test_case(
+    MalformedOutline::CandidateNotAFunction { call: ElementId::new(6), candidate: ElementId::new(1) },
+    "call #6 names element #1 as a candidate, which isn't a function" ;
+    "a candidate that isn't a function"
+)]
+fn names_what_breaks_the_outline_in_its_message(malformed: MalformedOutline, message: &str) {
+    assert_eq!(malformed.to_string(), message);
+}
 
-    assert_eq!(
-        malformed.to_string(),
-        "element #7 is held twice: the outline isn't a tree"
-    );
+fn assert_malformed(outline: &Outline, expected: MalformedOutline) {
+    assert_eq!(score(outline), Err(expected));
 }

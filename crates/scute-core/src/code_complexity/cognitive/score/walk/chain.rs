@@ -1,14 +1,15 @@
 //! Conditional chains: an `if`, its else-ifs and its else, read clause by clause.
 
-use super::{Step, Walk, level, visits};
+use super::{Step, Walk, level};
 use crate::code_complexity::cognitive::kind::{Conditional, ElsePart, Kind, Label};
 use crate::code_complexity::cognitive::outline::{ElementId, Mark};
 use crate::code_complexity::cognitive::score::evidence::{Increment, Level, Region};
-use crate::code_complexity::cognitive::score::malformed::MalformedOutline;
+use crate::code_complexity::cognitive::score::malformed::{Holder, MalformedOutline};
 
 /// One conditional of a chain, as the outline holds it.
 #[derive(Clone, Copy)]
 pub(super) struct Clause<'o> {
+    id: ElementId,
     keyword: &'o Mark,
     condition: &'o [ElementId],
     then_branch: &'o [ElementId],
@@ -16,12 +17,14 @@ pub(super) struct Clause<'o> {
 }
 
 impl<'o> Clause<'o> {
-    /// The clause a conditional element holds, with its plain code as its condition.
+    /// The clause of the conditional element `id`, with its plain code as its condition.
     pub(super) fn new(
+        id: ElementId,
         conditional: &'o Conditional<ElementId, Mark>,
         condition: &'o [ElementId],
     ) -> Self {
         Self {
+            id,
             keyword: &conditional.keyword,
             condition,
             then_branch: &conditional.then_branch,
@@ -39,12 +42,14 @@ impl<'o> Walk<'o> {
         self.clause(head, branch)
     }
 
-    fn clause(&self, clause: Clause<'o>, branch: Level) -> Vec<Step<'o>> {
+    fn clause(&mut self, clause: Clause<'o>, branch: Level) -> Vec<Step<'o>> {
+        self.current = Holder::Element(clause.id);
         let else_part = clause.else_part.map(|else_part| Step::ElsePart {
             else_part,
             keyword: clause.keyword,
+            conditional: clause.id,
         });
-        visits(clause.condition)
+        self.visits(clause.condition)
             .chain(self.governed(branch, clause.then_branch))
             .chain(else_part)
             .collect()
@@ -82,8 +87,8 @@ impl<'o> Walk<'o> {
         if else_part.is_block {
             return Ok(None);
         }
-        self.claim_if(*only, |element| match &element.kind {
-            Kind::Conditional(conditional) => Some(Clause::new(conditional, &element.rest)),
+        self.claim_if(*only, self.current, |element| match &element.kind {
+            Kind::Conditional(conditional) => Some(Clause::new(*only, conditional, &element.rest)),
             _ => None,
         })
     }
