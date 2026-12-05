@@ -1,11 +1,11 @@
-//! One walk from the root. It carries the functions enclosing the current element, whose
-//! outermost one owns every entry (R1), and the levels around it (R4, R5).
+//! One walk from the root, charging each increment to the scored function around it.
 
 mod chain;
-use chain::Clause;
 mod logical;
 
 use std::collections::HashMap;
+
+use chain::Clause;
 
 use crate::code_complexity::cognitive::kind::{Catch, ElseClause, Kind, Target};
 use crate::code_complexity::cognitive::outline::{ElementId, FunctionId, Mark, Outline, Position};
@@ -36,14 +36,14 @@ impl Entry {
 pub struct Walked {
     /// The scored functions, in the order the walk meets them.
     pub scored: Vec<FunctionId>,
-    /// Each function's scored function: itself when it's scored (R1).
+    /// Each function's scored function: itself when it's scored.
     pub owners: HashMap<FunctionId, FunctionId>,
     pub entries: Vec<Entry>,
-    /// Every call that links, for R12.
+    /// Every call that links to a function.
     pub calls: Vec<CallMade>,
 }
 
-/// C27, D12: a call with one candidate, made by every function enclosing it.
+/// A call that may make one function run, made by every function enclosing it.
 pub struct CallMade {
     pub by: Vec<FunctionId>,
     pub mark: Mark,
@@ -54,7 +54,7 @@ pub fn walk(outline: &Outline) -> Walked {
     let mut walk = Walk {
         outline,
         levels: vec![],
-        callers: vec![],
+        enclosing: vec![],
         walked: Walked {
             scored: vec![],
             owners: HashMap::new(),
@@ -68,9 +68,11 @@ pub fn walk(outline: &Outline) -> Walked {
 
 struct Walk<'o> {
     outline: &'o Outline,
+    /// The levels around the current element, inside its scored function, outermost first.
     levels: Vec<Level>,
-    /// The functions enclosing the current element, outermost first (C2).
-    callers: Vec<FunctionId>,
+    /// The functions enclosing the current element, outermost first. The outermost one is the
+    /// scored function that owns what the walk charges.
+    enclosing: Vec<FunctionId>,
     walked: Walked,
 }
 
@@ -78,15 +80,21 @@ impl Walk<'_> {
     fn element(&mut self, id: ElementId) {
         let outline = self.outline;
         let element = outline.element(id);
+        let plain = element.rest.as_slice();
         match &element.kind {
-            Kind::Function { .. } => self.function(id),
+            Kind::Function {
+                mark,
+                naming: _,
+                header,
+                body,
+            } => self.function(id, mark, &[header, plain], body),
             Kind::Conditional {
                 keyword,
                 then_branch,
                 else_part,
             } => self.chain(Clause {
                 keyword,
-                condition: &element.rest,
+                condition: plain,
                 then_branch,
                 else_part: else_part.as_ref(),
             }),
@@ -94,88 +102,81 @@ impl Walk<'_> {
                 operator,
                 then_branch,
                 else_branch,
-            } => self.structure(
-                operator,
-                &element.rest,
-                &[
-                    (LevelKind::TernaryThen, then_branch),
-                    (LevelKind::TernaryElse, else_branch),
-                ],
-            ),
-            Kind::Switch { keyword, cases } => {
-                self.structure(keyword, &element.rest, &[(LevelKind::SwitchCases, cases)]);
-            }
+            } => self.ternary(operator, plain, then_branch, else_branch),
+            Kind::Switch { keyword, cases } => self.switch(keyword, plain, cases),
             Kind::Loop {
                 keyword,
                 body,
                 else_clause,
-            } => {
-                self.structure(keyword, &element.rest, &[(LevelKind::LoopBody, body)]);
-                self.standalone_else(else_clause.as_ref());
-            }
+            } => self.loop_(keyword, plain, body, else_clause.as_ref()),
             Kind::Try {
                 catches,
                 else_clause,
-            } => self.try_(&element.rest, catches, else_clause.as_ref()),
-            Kind::Logical { operators } => self.logical(operators, &element.rest),
-            Kind::Jump { keyword, target } => {
-                self.jump(keyword, target);
-                self.region(&element.rest);
-            }
-            Kind::Call { mark, candidates } => {
-                self.region(&element.rest);
-                self.call(mark, candidates);
-            }
-            Kind::Grouping { .. } | Kind::Parentheses => self.region(&element.rest),
-            Kind::Neutral { parts } => {
-                self.region(parts);
-                self.region(&element.rest);
-            }
+            } => self.try_(plain, catches, else_clause.as_ref()),
+            Kind::Logical { operators } => self.logical(operators, plain),
+            Kind::Jump { keyword, target } => self.jump(keyword, target, plain),
+            Kind::Call { mark, candidates } => self.call(mark, candidates, plain),
+            Kind::Neutral { parts } => self.neutral(parts, plain),
+            Kind::Grouping { naming: _ } | Kind::Parentheses => self.region(plain),
         }
     }
 
-    /// R1, R2: a function no function encloses is scored and owns what it encloses. Any other
-    /// function opens a level for its body.
-    fn function(&mut self, f: FunctionId) {
-        let element = self.outline.element(f);
-        let Kind::Function {
-            mark, header, body, ..
-        } = &element.kind
-        else {
-            unreachable!("a function element")
-        };
-        let scored = self.callers.is_empty();
+    /// A function no function encloses is scored and owns everything it encloses. Any other
+    /// function opens a level for its body. Either way, its header sits at the level around it.
+    fn function(
+        &mut self,
+        f: FunctionId,
+        mark: &Mark,
+        header: &[&[ElementId]],
+        body: &[ElementId],
+    ) {
+        let scored = self.enclosing.is_empty();
         if scored {
             self.walked.scored.push(f);
         }
-        self.callers.push(f);
-        let owner = self.owner().expect("a function owns itself or is owned");
-        self.walked.owners.insert(f, owner);
-        self.region(header);
-        self.region(&element.rest);
+        self.enclosing.push(f);
+        self.walked.owners.insert(f, self.enclosing[0]);
+        for region in header {
+            self.region(region);
+        }
         if scored {
             self.region(body);
         } else {
             self.governed(level(LevelKind::FunctionBody, mark), body);
         }
-        self.callers.pop();
+        self.enclosing.pop();
     }
 
-    /// R6 at `at`, its header at its own level (D2), and each governed region one level deeper (R4).
-    fn structure(
+    fn ternary(
         &mut self,
-        at: &Mark,
-        header: &[ElementId],
-        governed: &[(LevelKind, &Vec<ElementId>)],
+        operator: &Mark,
+        condition: &[ElementId],
+        then_branch: &[ElementId],
+        else_branch: &[ElementId],
     ) {
-        self.structural(at);
-        self.region(header);
-        for (kind, region) in governed {
-            self.governed(level(*kind, at), region);
-        }
+        let branches = [
+            (LevelKind::TernaryThen, then_branch),
+            (LevelKind::TernaryElse, else_branch),
+        ];
+        self.structure(operator, condition, &branches);
     }
 
-    /// C16, C14: the protected block and `finally` are plain, each catch clause is a structure.
+    fn switch(&mut self, keyword: &Mark, subject: &[ElementId], cases: &[ElementId]) {
+        self.structure(keyword, subject, &[(LevelKind::SwitchCases, cases)]);
+    }
+
+    fn loop_(
+        &mut self,
+        keyword: &Mark,
+        control: &[ElementId],
+        body: &[ElementId],
+        else_clause: Option<&ElseClause<ElementId, Mark>>,
+    ) {
+        self.structure(keyword, control, &[(LevelKind::LoopBody, body)]);
+        self.loop_or_try_else(else_clause);
+    }
+
+    /// The protected block and `finally` are plain code. Each catch clause is a structure.
     fn try_(
         &mut self,
         plain: &[ElementId],
@@ -186,18 +187,20 @@ impl Walk<'_> {
         for catch in catches {
             self.structure(&catch.keyword, &[], &[(LevelKind::CatchBody, &catch.body)]);
         }
-        self.standalone_else(else_clause);
+        self.loop_or_try_else(else_clause);
     }
 
-    /// D14: the else clause of a loop or a `try`, at that structure's level.
-    fn standalone_else(&mut self, clause: Option<&ElseClause<ElementId, Mark>>) {
+    /// The else of a loop or a `try` stands beside it, at its level.
+    fn loop_or_try_else(&mut self, clause: Option<&ElseClause<ElementId, Mark>>) {
         if let Some(clause) = clause {
             self.else_clause(&clause.keyword, &clause.branch);
         }
     }
 
-    /// R11, D11: a jump to a label always counts, a jump by k levels when k is 2 or more.
-    fn jump(&mut self, keyword: &Mark, target: &Target) {
+    /// A jump to a label always costs one. A jump by a number of levels costs one from two
+    /// levels up, since a `break 1` goes no further than a plain `break`. What the jump carries
+    /// is plain code.
+    fn jump(&mut self, keyword: &Mark, target: &Target, carried: &[ElementId]) {
         let counts = match target {
             Target::Label(_) => true,
             Target::Levels(levels) => *levels >= 2,
@@ -205,22 +208,44 @@ impl Walk<'_> {
         if counts {
             self.entry(keyword, Increment::Jump(target.clone()));
         }
+        self.region(carried);
     }
 
-    /// C27, D10: only a call with exactly one candidate links.
-    fn call(&mut self, mark: &Mark, candidates: &[FunctionId]) {
+    /// A call links when it may make one function run. With none, or several it can't tell
+    /// apart, it links nothing.
+    fn call(&mut self, mark: &Mark, candidates: &[FunctionId], callee_and_arguments: &[ElementId]) {
+        self.region(callee_and_arguments);
         if let Some(target) = only_candidate(candidates) {
             self.walked.calls.push(CallMade {
-                by: self.callers.clone(),
+                by: self.enclosing.clone(),
                 mark: mark.clone(),
                 target,
             });
         }
     }
 
-    /// R1: the scored function, the outermost function around the current element.
+    fn neutral(&mut self, parts: &[ElementId], plain: &[ElementId]) {
+        self.region(parts);
+        self.region(plain);
+    }
+
+    /// A structure's increment, its header at its own level, and each region it governs one
+    /// level deeper.
+    fn structure(
+        &mut self,
+        at: &Mark,
+        header: &[ElementId],
+        governed: &[(LevelKind, &[ElementId])],
+    ) {
+        self.structural(at);
+        self.region(header);
+        for &(kind, region) in governed {
+            self.governed(level(kind, at), region);
+        }
+    }
+
     fn owner(&self) -> Option<FunctionId> {
-        self.callers.first().copied()
+        self.enclosing.first().copied()
     }
 
     fn region(&mut self, region: &[ElementId]) {
@@ -229,7 +254,7 @@ impl Walk<'_> {
         }
     }
 
-    /// R4, R5: a region one level deeper. Outside every function, no level (D7).
+    /// A region one level deeper. Outside every function, nothing nests.
     fn governed(&mut self, level: Level, region: &[ElementId]) {
         let nests = self.owner().is_some();
         if nests {
@@ -241,7 +266,7 @@ impl Walk<'_> {
         }
     }
 
-    /// R6.
+    /// One for the structure, and one for each level around it.
     fn structural(&mut self, at: &Mark) {
         self.entry(at, Increment::Structure);
         if !self.levels.is_empty() {
@@ -249,6 +274,7 @@ impl Walk<'_> {
         }
     }
 
+    /// Charges `increment` to the scored function around the current element, if any.
     fn entry(&mut self, at: &Mark, increment: Increment) {
         if let Some(owner) = self.owner() {
             self.walked.entries.push(Entry::at(owner, at, increment));
