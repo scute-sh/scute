@@ -184,7 +184,7 @@ checks:
 
     #[test_case(Cli)]
     #[test_case(Mcp)]
-    fn warn_between_thresholds(interface: Interface) {
+    fn dependency_between_warn_and_fail_thresholds_warns(interface: Interface) {
         Scute::new(scute_binary!(), interface)
             .package_manager(Cargo)
             .dependency("itoa", "=0.4.8")
@@ -481,7 +481,7 @@ checks:
     #[test_case(Cli)]
     #[test_case(CliStdin)]
     #[test_case(Mcp)]
-    fn complex_rust_function_gets_flagged(interface: Interface) {
+    fn flags_complex_rust_function(interface: Interface) {
         complex_function_check(interface)
             .expect_warn()
             .expect_target_contains("process");
@@ -623,7 +623,7 @@ checks:
 
     #[test_case(Cli)]
     #[test_case(Mcp)]
-    fn complex_typescript_function_gets_flagged(interface: Interface) {
+    fn flags_complex_typescript_function(interface: Interface) {
         Scute::new(scute_binary!(), interface)
             .scute_config(
                 r"
