@@ -47,7 +47,7 @@ impl Invocation {
 
 impl CliBackend {
     /// Passes input as arguments, with stdin closed.
-    pub(crate) fn args(binary: PathBuf) -> Self {
+    pub(crate) fn passing_args(binary: PathBuf) -> Self {
         Self {
             binary,
             via_stdin: false,
@@ -55,7 +55,7 @@ impl CliBackend {
     }
 
     /// Pipes input into stdin.
-    pub(crate) fn stdin(binary: PathBuf) -> Self {
+    pub(crate) fn piping_stdin(binary: PathBuf) -> Self {
         Self {
             binary,
             via_stdin: true,
@@ -188,32 +188,40 @@ mod tests {
     use super::*;
     use crate::MISSING_BINARY;
 
+    fn args_backend() -> CliBackend {
+        CliBackend::passing_args(MISSING_BINARY.into())
+    }
+
+    fn stdin_backend() -> CliBackend {
+        CliBackend::piping_stdin(MISSING_BINARY.into())
+    }
+
     #[test]
     #[should_panic(expected = "only Interface::Mcp can pass an empty path list")]
-    fn args_driver_refuses_empty_path_list() {
-        let driver = CliBackend::args(MISSING_BINARY.into());
+    fn args_backend_refuses_empty_path_list() {
+        let backend = args_backend();
 
-        driver.invocation(&CheckInput::CodeComplexity {
+        backend.invocation(&CheckInput::CodeComplexity {
             paths: Some(vec![]),
         });
     }
 
     #[test]
     #[should_panic(expected = "only Interface::Mcp can pass an empty path list")]
-    fn args_driver_refuses_empty_focus_file_list() {
-        let driver = CliBackend::args(MISSING_BINARY.into());
+    fn args_backend_refuses_empty_focus_file_list() {
+        let backend = args_backend();
 
-        driver.invocation(&CheckInput::CodeSimilarity {
+        backend.invocation(&CheckInput::CodeSimilarity {
             source_dir: None,
             files: Some(vec![]),
         });
     }
 
     #[test]
-    fn args_driver_passes_paths_as_arguments_with_stdin_closed() {
-        let driver = CliBackend::args(MISSING_BINARY.into());
+    fn args_backend_passes_paths_as_arguments_with_stdin_closed() {
+        let backend = args_backend();
 
-        let invocation = driver.invocation(&CheckInput::CodeComplexity {
+        let invocation = backend.invocation(&CheckInput::CodeComplexity {
             paths: Some(vec!["a.rs".into()]),
         });
 
@@ -227,10 +235,10 @@ mod tests {
     }
 
     #[test]
-    fn stdin_driver_pipes_paths_one_per_line() {
-        let driver = CliBackend::stdin(MISSING_BINARY.into());
+    fn stdin_backend_pipes_paths_one_per_line() {
+        let backend = stdin_backend();
 
-        let invocation = driver.invocation(&CheckInput::CodeComplexity {
+        let invocation = backend.invocation(&CheckInput::CodeComplexity {
             paths: Some(vec!["a.rs".into(), "b.rs".into()]),
         });
 
@@ -244,10 +252,10 @@ mod tests {
     }
 
     #[test]
-    fn stdin_driver_runs_similarity_without_focus_files_as_empty_pipe() {
-        let driver = CliBackend::stdin(MISSING_BINARY.into());
+    fn stdin_backend_runs_similarity_without_focus_files_as_empty_pipe() {
+        let backend = stdin_backend();
 
-        let invocation = driver.invocation(&CheckInput::CodeSimilarity {
+        let invocation = backend.invocation(&CheckInput::CodeSimilarity {
             source_dir: None,
             files: None,
         });
@@ -262,10 +270,10 @@ mod tests {
     }
 
     #[test]
-    fn stdin_driver_runs_without_input_as_empty_pipe() {
-        let driver = CliBackend::stdin(MISSING_BINARY.into());
+    fn stdin_backend_runs_without_input_as_empty_pipe() {
+        let backend = stdin_backend();
 
-        let invocation = driver.invocation(&CheckInput::CodeComplexity { paths: None });
+        let invocation = backend.invocation(&CheckInput::CodeComplexity { paths: None });
 
         assert_eq!(
             invocation,
@@ -278,19 +286,19 @@ mod tests {
 
     #[test]
     #[should_panic(expected = "only Interface::Mcp can pass an empty path list")]
-    fn stdin_driver_refuses_empty_path_list() {
-        let driver = CliBackend::stdin(MISSING_BINARY.into());
+    fn stdin_backend_refuses_empty_path_list() {
+        let backend = stdin_backend();
 
-        driver.invocation(&CheckInput::CodeComplexity {
+        backend.invocation(&CheckInput::CodeComplexity {
             paths: Some(vec![]),
         });
     }
 
     #[test]
-    fn args_driver_runs_without_input_with_no_paths_and_stdin_closed() {
-        let driver = CliBackend::args(MISSING_BINARY.into());
+    fn args_backend_runs_without_input_with_no_paths_and_stdin_closed() {
+        let backend = args_backend();
 
-        let invocation = driver.invocation(&CheckInput::CodeComplexity { paths: None });
+        let invocation = backend.invocation(&CheckInput::CodeComplexity { paths: None });
 
         assert_eq!(
             invocation,

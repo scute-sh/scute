@@ -141,12 +141,12 @@ impl Scute {
     ///
     /// let scute = Scute::new(env!("CARGO_BIN_EXE_scute"), Interface::Cli);
     /// ```
-    pub fn new(binary: impl Into<PathBuf>, interface: Interface) -> Self {
-        let binary = binary.into();
+    pub fn new(binary: impl AsRef<Path>, interface: Interface) -> Self {
+        let binary = binary.as_ref().to_path_buf();
         let backend: Box<dyn Backend> = match interface {
-            Interface::Cli => Box::new(CliBackend::args(binary)),
-            Interface::CliStdin => Box::new(CliBackend::stdin(binary)),
-            Interface::Mcp => Box::new(McpBackend { binary }),
+            Interface::Cli => Box::new(CliBackend::passing_args(binary)),
+            Interface::CliStdin => Box::new(CliBackend::piping_stdin(binary)),
+            Interface::Mcp => Box::new(McpBackend::new(binary)),
         };
         Self {
             backend,

@@ -12,10 +12,14 @@ use tokio::process::Command;
 use crate::{Backend, CheckDescription, CheckInput, CheckResult, ExitStatus, ListChecksResult};
 
 pub(crate) struct McpBackend {
-    pub(crate) binary: PathBuf,
+    binary: PathBuf,
 }
 
 impl McpBackend {
+    pub(crate) fn new(binary: PathBuf) -> Self {
+        Self { binary }
+    }
+
     fn call(
         &self,
         dir: TempDir,
