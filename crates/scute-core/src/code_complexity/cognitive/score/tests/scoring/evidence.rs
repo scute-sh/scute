@@ -1,0 +1,27 @@
+//! The evidence and score of a scored function, and the order functions come in.
+
+use super::super::builder::*;
+use super::super::expect::*;
+
+#[test]
+fn reports_scored_functions_in_source_order_whatever_the_outline_order() {
+    let outline = file([try_([function(2, "a")])
+        .catch(3, [function(4, "b")])
+        .finally([function(6, "c")])]);
+
+    assert_scores(&outline, ["a @2: 0", "b @4: 0", "c @6: 0"]);
+}
+
+#[test]
+fn lists_evidence_in_source_order_whatever_the_outline_order() {
+    let outline = file([function(1, "f").body([if_(3), if_(2)])]);
+
+    assert_evidence(&outline, ["2 structural +1 if", "3 structural +1 if"]);
+}
+
+#[test]
+fn sums_a_functions_evidence_into_its_score() {
+    let outline = file([function(1, "f").body([if_(2).then([if_(3)])])]);
+
+    assert_scores(&outline, ["f @1: 3"]);
+}
