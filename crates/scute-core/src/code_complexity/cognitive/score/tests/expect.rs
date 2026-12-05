@@ -76,17 +76,17 @@ fn render(entry: &Evidence) -> String {
     );
     match &entry.increment {
         Increment::Structure | Increment::Else => line,
-        Increment::Nesting(levels) => format!("{line} ({})", chain(levels)),
+        Increment::Nesting(levels) => format!("{line} ({})", nesting(levels)),
         Increment::Jump(Target::Label(label)) => format!("{line} (label {label})"),
         Increment::Jump(Target::Levels(levels)) => format!("{line} ({levels} levels)"),
-        Increment::Recursion(cycle) => format!("{line} ({})", functions(cycle)),
+        Increment::Recursion(cycle_members) => format!("{line} ({})", cycle(cycle_members)),
         Increment::Run(connective) => format!("{line} ({})", connective_name(*connective)),
     }
 }
 
 /// Levels named by their kind and the words of the structure that opened them:
 /// `loop body 'for' › if branch 'if'`.
-fn chain(levels: &[Level]) -> String {
+fn nesting(levels: &[Level]) -> String {
     let names: Vec<String> = levels
         .iter()
         .map(|level| format!("{} '{}'", level_name(level.kind), level.label))
@@ -117,8 +117,8 @@ fn level_name(kind: LevelKind) -> &'static str {
     }
 }
 
-fn functions(cycle: &[FunctionRef]) -> String {
-    let names: Vec<String> = cycle
+fn cycle(members: &[FunctionRef]) -> String {
+    let names: Vec<String> = members
         .iter()
         .map(|f| format!("{} @{}", f.name, f.line))
         .collect();
