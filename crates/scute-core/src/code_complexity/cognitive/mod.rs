@@ -68,6 +68,14 @@
 //!
 //! The named groupings around it come first: `describe 'cart' > it 'adds'`, `Cart > total`. It's
 //! located where its name is written, or at its first token when nothing names it.
+//!
+//! # Limits
+//!
+//! Functions may nest 256 levels deep inside a scored function. A function whose functions nest
+//! deeper isn't scored: it's reported as not scored, with the reason, named and located like a
+//! scored one. The calls made inside it link nothing, so no recursion cycle runs through it or
+//! through any function in it. Every other function of the file is scored as usual. Other code
+//! nests as deep as it's written: else-if chains, logical expressions and blocks have no limit.
 
 pub mod kind;
 pub mod outline;

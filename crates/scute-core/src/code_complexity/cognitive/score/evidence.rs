@@ -6,6 +6,30 @@ use std::fmt;
 use super::stack::Stack;
 use crate::code_complexity::cognitive::kind::{Connective, Label, Target};
 
+/// What the scorer reports for an outline: every function no function encloses, scored or not,
+/// each list in source order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scores {
+    pub scored: Vec<FunctionScore>,
+    pub not_scored: Vec<NotScored>,
+}
+
+/// A function no function encloses that the scorer doesn't score, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotScored {
+    pub name: ReportedName,
+    /// The line its name is written on, or its first token's when nothing names it.
+    pub line: u32,
+    pub reason: NotScoredReason,
+}
+
+/// Why a function isn't scored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotScoredReason {
+    /// Functions nest more than `limit` levels deep inside it.
+    FunctionsNestedTooDeep { limit: usize },
+}
+
 /// A function no function encloses, with its score and the increments that make it up.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionScore {

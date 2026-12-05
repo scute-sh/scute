@@ -1,0 +1,58 @@
+//! How deep functions may nest inside a scored function before it isn't scored.
+
+use super::super::builder::*;
+use super::super::expect::*;
+use crate::code_complexity::cognitive::score::FUNCTION_NESTING_LIMIT;
+
+#[test]
+fn scores_function_whose_functions_nest_exactly_to_the_limit() {
+    let outline = file([function(1, "f").body([nested_lambdas(limit(), if_(limit() + 2))])]);
+
+    assert_scores(&outline, [format!("f @1: {}", limit() + 1).as_str()]);
+}
+
+#[test]
+fn reports_function_whose_functions_nest_past_the_limit_as_not_scored_beside_its_neighbors() {
+    let outline = file([
+        function(1, "f").body([nested_lambdas(limit() + 1, code())]),
+        function(400, "g").body([if_(401)]),
+    ]);
+
+    assert_scores(
+        &outline,
+        [
+            "g @400: 1",
+            "f @1: not scored (functions nested deeper than 256 levels)",
+        ],
+    );
+}
+
+#[test]
+fn charges_no_cycle_through_a_function_inside_one_that_isnt_scored() {
+    let outline = file([
+        function(1, "f").body([
+            lambda(2).key("h").calling([(3, "g")]),
+            nested_lambdas(limit() + 1, code()),
+        ]),
+        function(400, "g").calling([(401, "h")]),
+    ]);
+
+    assert_scores(
+        &outline,
+        [
+            "g @400: 0",
+            "f @1: not scored (functions nested deeper than 256 levels)",
+        ],
+    );
+}
+
+/// `depth` lambdas, from line 2 down, each holding the next, the innermost holding `inner`.
+fn nested_lambdas(depth: u32, inner: Node) -> Node {
+    (2..depth + 2)
+        .rev()
+        .fold(inner, |held, line| lambda(line).body([held]))
+}
+
+fn limit() -> u32 {
+    u32::try_from(FUNCTION_NESTING_LIMIT).expect("the limit is a line count")
+}

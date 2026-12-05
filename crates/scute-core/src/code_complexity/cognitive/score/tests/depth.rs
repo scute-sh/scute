@@ -8,6 +8,7 @@ use crate::code_complexity::cognitive::kind::{
     Call, Conditional, Connective, ElsePart, Function, Grouping, Kind, Logical, Naming, Neutral,
     Operator, Ternary,
 };
+use crate::code_complexity::cognitive::outline::ElementId;
 use crate::code_complexity::cognitive::score::ReportedName;
 
 const DEPTH: u32 = 100_000;
@@ -119,20 +120,28 @@ fn scores_a_hundred_thousand_ternaries_each_in_the_last_ones_else_branch() {
 }
 
 #[test]
-fn scores_conditional_inside_a_hundred_thousand_nested_functions() {
+fn reports_function_holding_a_hundred_thousand_nested_functions_that_call_themselves_unscored() {
     let mut outline = Writer::default();
-    let mut code = outline.conditional(DEPTH + 2);
+    let mut code = vec![];
     for line in (2..DEPTH + 2).rev() {
-        code = outline.push(Kind::Function(Function {
+        let itself = ElementId::new(outline.next_id().index() + 1);
+        let call = outline.push(Kind::Call(Call {
+            mark: mark(line, "self(…)"),
+            candidates: vec![itself],
+        }));
+        code = vec![outline.push(Kind::Function(Function {
             mark: mark(line, "lambda"),
             naming: Naming::default(),
             header: vec![],
-            body: vec![code],
-        }));
+            body: code.into_iter().chain([call]).collect(),
+        }))];
     }
-    let outline = outline.function_holding(vec![code]);
+    let outline = outline.function_holding(code);
 
-    assert_scores(&outline, [format!("f @1: {}", 1 + DEPTH).as_str()]);
+    assert_scores(
+        &outline,
+        ["f @1: not scored (functions nested deeper than 256 levels)"],
+    );
 }
 
 #[test]

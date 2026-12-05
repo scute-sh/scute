@@ -6,7 +6,7 @@ mod logical;
 
 use chain::Clause;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::code_complexity::cognitive::kind::{
     Call, ElseClause, ElsePart, Function, Grouping, Jump, Kind, Loop, Switch, Target, Ternary, Try,
@@ -14,6 +14,7 @@ use crate::code_complexity::cognitive::kind::{
 use crate::code_complexity::cognitive::outline::{
     Element, ElementId, FunctionId, Mark, Outline, Position,
 };
+use crate::code_complexity::cognitive::score::FUNCTION_NESTING_LIMIT;
 use crate::code_complexity::cognitive::score::entry::Entry;
 use crate::code_complexity::cognitive::score::evidence::{
     Increment, Level, Levels, Region, ReportedName,
@@ -39,6 +40,19 @@ pub struct Walked {
     pub entries: Vec<Entry>,
     /// Every call that links to a function.
     pub calls: Vec<CallMade>,
+    /// The scored functions whose functions nest deeper than the limit.
+    pub too_deep: HashSet<FunctionId>,
+}
+
+impl Walked {
+    /// Without the calls made in a function that isn't scored. Nothing in it then has a call
+    /// that links, so no cycle runs through it, and the call graph never holds a call made
+    /// deeper than the limit.
+    fn bounded(mut self) -> Self {
+        self.calls
+            .retain(|call| !self.too_deep.contains(&call.owner));
+        self
+    }
 }
 
 /// A call that may make one function run, made by every function enclosing it.
@@ -65,13 +79,14 @@ pub fn walk(outline: &Outline) -> Result<Walked, MalformedOutline> {
             functions: HashMap::new(),
             entries: vec![],
             calls: vec![],
+            too_deep: HashSet::new(),
         },
     };
     while let Some(step) = walk.pending.pop() {
         walk.take(step)?;
     }
     walk.unreached()?;
-    Ok(walk.walked)
+    Ok(walk.walked.bounded())
 }
 
 /// What's left to do, in the order it's taken off the stack.
@@ -261,6 +276,7 @@ impl<'o> Walk<'o> {
             header.within(level(Region::FunctionBody, &function.mark))
         };
         self.walked.functions.insert(f, name);
+        self.nest(&around);
         std::iter::once(Step::SetScope(header))
             .chain(self.visits(&function.header))
             .chain(self.visits(plain))
@@ -268,6 +284,16 @@ impl<'o> Walk<'o> {
             .chain(self.visits(&function.body))
             .chain([Step::SetScope(around)])
             .collect()
+    }
+
+    /// A function in `around` nests as deep as the functions enclosing it. Past the limit, the
+    /// scored function around it isn't scored.
+    fn nest(&mut self, around: &Scope) {
+        if let Some(owner) = around.owner
+            && around.enclosing.len() > FUNCTION_NESTING_LIMIT
+        {
+            self.walked.too_deep.insert(owner);
+        }
     }
 
     /// A grouping's code sits at its own level. Outside every function, a named grouping

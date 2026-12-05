@@ -5,17 +5,24 @@
 use crate::code_complexity::cognitive::kind::{Connective, Target};
 use crate::code_complexity::cognitive::outline::Outline;
 use crate::code_complexity::cognitive::score::{
-    Evidence, FunctionRef, FunctionScore, Increment, IncrementType, Level, Levels, Region, score,
+    Evidence, FunctionRef, FunctionScore, Increment, IncrementType, Level, Levels, NotScoredReason,
+    Region, Scores, score,
 };
 
-/// The outline's scores, which a test expects to be well formed.
-pub fn scored(outline: &Outline) -> Vec<FunctionScore> {
+/// What the scorer reports for an outline, which a test expects to be well formed.
+pub fn scores(outline: &Outline) -> Scores {
     score(outline).unwrap_or_else(|malformed| panic!("a malformed outline: {malformed}"))
 }
 
-/// Asserts each scored function, written `name @line: score`, in the order reported.
+/// The outline's scored functions.
+pub fn scored(outline: &Outline) -> Vec<FunctionScore> {
+    scores(outline).scored
+}
+
+/// Asserts each function reported, written `name @line: score` when it's scored, in the order
+/// reported, then `name @line: not scored (reason)` for each one that isn't.
 pub fn assert_scores<const N: usize>(outline: &Outline, expected: [&str; N]) {
-    assert_eq!(summary(&scored(outline)), expected);
+    assert_eq!(summary(&scores(outline)), expected);
 }
 
 /// Asserts the evidence of the outline's only scored function, one entry per string.
@@ -42,11 +49,34 @@ pub fn function_evidence(outline: &Outline, name: &str) -> Vec<String> {
     let function = scores
         .iter()
         .find(|s| s.name.to_string() == name)
-        .unwrap_or_else(|| panic!("no function reported as {name} in {:?}", summary(&scores)));
+        .unwrap_or_else(|| {
+            panic!(
+                "no function scored as {name} in {:?}",
+                scored_summary(&scores)
+            )
+        });
     function.evidence.iter().map(render).collect()
 }
 
-fn summary(scores: &[FunctionScore]) -> Vec<String> {
+fn summary(scores: &Scores) -> Vec<String> {
+    let not_scored = scores.not_scored.iter().map(|function| {
+        let reason = match function.reason {
+            NotScoredReason::FunctionsNestedTooDeep { limit } => {
+                format!("functions nested deeper than {limit} levels")
+            }
+        };
+        format!(
+            "{} @{}: not scored ({reason})",
+            function.name, function.line
+        )
+    });
+    scored_summary(&scores.scored)
+        .into_iter()
+        .chain(not_scored)
+        .collect()
+}
+
+fn scored_summary(scores: &[FunctionScore]) -> Vec<String> {
     scores
         .iter()
         .map(|s| format!("{} @{}: {}", s.name, s.line, s.score))
@@ -56,7 +86,10 @@ fn summary(scores: &[FunctionScore]) -> Vec<String> {
 fn evidence(outline: &Outline) -> Vec<String> {
     let scores = scored(outline);
     let [only] = scores.as_slice() else {
-        panic!("expected one scored function, got {:?}", summary(&scores));
+        panic!(
+            "expected one scored function, got {:?}",
+            scored_summary(&scores)
+        );
     };
     only.evidence.iter().map(render).collect()
 }
