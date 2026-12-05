@@ -1,5 +1,7 @@
-//! The model's stress tests S1 to S13, as outlines. Lines are local to each snippet, and each
-//! test expects the model's table and predictions for its snippet.
+//! Cases the paper's examples leave open: chained ternaries, fallthrough, `finally`, functions
+//! and groupings inside functions, labelled jumps, recursion, else-if shapes, the edges of a
+//! logical expression, code around functions, faux classes, else on loops and tries,
+//! comprehensions and test suites. Each snippet numbers its own lines from 1.
 
 use super::builder::*;
 use super::expect::*;
@@ -8,13 +10,17 @@ use crate::code_complexity::cognitive::outline::{Mark, Outline};
 use test_case::test_case;
 
 /// A conjunction spelled `label`: `and`, a boolean `&`.
-fn word(at: impl Into<At>, label: &str) -> Operator<Mark> {
+fn conjunction_spelled(at: impl Into<At>, label: &str) -> Operator<Mark> {
     operator(at, label, Connective::Conjunction)
+}
+
+/// A disjunction spelled `label`: `or`, a boolean `|`.
+fn disjunction_spelled(at: impl Into<At>, label: &str) -> Operator<Mark> {
+    operator(at, label, Connective::Disjunction)
 }
 
 #[test]
 fn nests_chained_ternaries_strictly() {
-    // S1
     let t3 = ternary(4)
         .header([code()])
         .then([code()])
@@ -37,8 +43,19 @@ fn nests_chained_ternaries_strictly() {
 }
 
 #[test]
+fn scores_the_same_choice_written_as_an_else_if_chain_at_4() {
+    // if (n < 0) … else if (n == 0) … else if (n < 10) … else …
+    let last = if_(4).header([code()]).else_block(5, [code()]);
+    let middle = if_(3).header([code()]).else_if(4, last);
+    let chain = if_(2).header([code()]).else_if(3, middle);
+    let outline = file([function("label", 1).body([chain])]);
+
+    assert_scores(&outline, ["label @1: 4"]);
+}
+
+#[test]
 fn keeps_ternary_in_another_ones_condition_at_its_level_and_nests_one_in_a_branch() {
-    // S1's predictions: (a ? b : c) ? d : e is 2, a ? (b ? x : y) : z is 3.
+    // (a ? b : c) ? d : e is 2, a ? (b ? x : y) : z is 3.
     let in_condition = ternary((1, 12))
         .header([parens(ternary((1, 3)).then([code()]).otherwise([code()]))])
         .then([code()])
@@ -57,7 +74,6 @@ fn keeps_ternary_in_another_ones_condition_at_its_level_and_nests_one_in_a_branc
 
 #[test]
 fn charges_switch_once_whatever_falls_through() {
-    // S2
     let condition = logical([and((8, 12))], [code(), code()]);
     let cases = [
         code(),
@@ -93,7 +109,6 @@ fn charges_switch_once_whatever_falls_through() {
 
 #[test]
 fn keeps_protected_and_finally_blocks_at_the_try_level() {
-    // S3
     let closing = try_([block([code()])]).catch(9, [block([])]);
     let outline = file([function("close", 1).body([try_([block([if_(3)
         .header([code()])
@@ -122,8 +137,8 @@ fn keeps_protected_and_finally_blocks_at_the_try_level() {
 }
 
 #[test]
-fn nests_each_function_inside_a_function_and_no_grouping() {
-    // S4: a lambda, a lambda in it, and a local class whose method is enclosed by the first.
+fn adds_a_level_for_each_nested_function_and_none_for_a_grouping() {
+    // A lambda, a lambda in it, and a local class whose method is enclosed by the first.
     let later = lambda(4)
         .bound(4, "later")
         .body([block([if_(5).header([code()]).then([code()])])]);
@@ -153,7 +168,7 @@ fn nests_each_function_inside_a_function_and_no_grouping() {
 
 #[test]
 fn adds_no_level_for_a_function_in_a_groupings_role_inside_a_function() {
-    // S4's Python variant: `middle` plays a grouping's role (given).
+    // `middle` only holds a function and returns it, so it stands in for a grouping.
     let middle = named_grouping("middle", 3).holds([
         function("inner", 4).body([if_(5).header([code()]).then([code()])]),
         jump_without_target(),
@@ -172,7 +187,6 @@ fn adds_no_level_for_a_function_in_a_groupings_role_inside_a_function() {
 
 #[test]
 fn charges_labelled_jumps_without_nesting() {
-    // S5
     let skip = if_(5)
         .header([code()])
         .then([jump_to_label((5, 30), "continue rows", "rows")]);
@@ -206,7 +220,7 @@ fn charges_labelled_jumps_without_nesting() {
 
 #[test]
 fn charges_jump_out_of_a_labelled_block_like_any_labelled_jump() {
-    // S5's prediction: blk: { if (x) break blk; }
+    // blk: { if (x) break blk; }
     let outline = file([function("f", 1).body([block([if_(1)
         .header([code()])
         .then([jump_to_label((1, 20), "break blk", "blk")])])])]);
@@ -216,7 +230,7 @@ fn charges_jump_out_of_a_labelled_block_like_any_labelled_jump() {
 
 #[test]
 fn charges_each_function_of_a_mutual_recursion_once() {
-    // S6: the recursive calls are operands of logical expressions and still count.
+    // The recursive calls are operands of logical expressions and still count.
     let is_even = function("isEven", 1).body([block([logical(
         [or((2, 14))],
         [code(), call((2, 17), "isOdd(…)").candidates(["isOdd"])],
@@ -248,8 +262,7 @@ fn charges_each_function_of_a_mutual_recursion_once() {
 
 #[test]
 fn charges_function_on_a_cycle_once_however_many_cycles_it_is_on() {
-    // S6's predictions: a function calling itself twice and on a cycle with another, and a
-    // three-way cycle.
+    // A function calling itself twice and on a cycle with another, and a three-way cycle.
     let outline = file([
         function("a", 1).body([
             call(2, "a(…)").candidates(["a"]),
@@ -275,8 +288,20 @@ fn charges_function_on_a_cycle_once_however_many_cycles_it_is_on() {
 }
 
 #[test]
+fn sees_no_cycle_through_a_function_of_another_file() {
+    // isEven and isOdd in two files: each call names no function of its own file.
+    let parity = |name: &str, other: &str, operator: Operator<Mark>| {
+        let call = call((2, 17), &format!("{other}(…)"));
+        file([function(name, 1).body([block([logical([operator], [code(), call])])])])
+    };
+
+    assert_scores(&parity("isEven", "isOdd", or((2, 14))), ["isEven @1: 1"]);
+    assert_scores(&parity("isOdd", "isEven", and((2, 14))), ["isOdd @1: 1"]);
+}
+
+#[test]
 fn charges_function_that_recurses_through_a_lambda_but_not_the_lambda() {
-    // S6's prediction: walk(n) { n.kids.forEach(k -> walk(k)); }
+    // walk(n) { n.kids.forEach(k -> walk(k)); }
     let outline = file([function("walk", 1).body([block([
         code(),
         lambda((1, 30))
@@ -289,7 +314,6 @@ fn charges_function_that_recurses_through_a_lambda_but_not_the_lambda() {
 
 #[test]
 fn scores_else_if_condition_at_the_chain_level_and_else_block_content_nested() {
-    // S7
     let outline = pick(|clause| clause.else_block(5, [if_(6).header([code()]).then([block([])])]));
 
     assert_evidence(
@@ -311,13 +335,13 @@ fn scores_else_if_condition_at_the_chain_level_and_else_block_content_nested() {
 
 #[test]
 fn scores_else_if_in_place_of_else_block_holding_if_at_7() {
-    // S7's prediction: lines 5-7 as `} else if (a == b) { }`.
+    // Lines 5 to 7 as `} else if (a == b) { }`.
     let outline = pick(|clause| clause.else_if(5, if_(5).header([code()]).then([block([])])));
 
     assert_scores(&outline, ["pick @1: 7"]);
 }
 
-/// S7's `pick`, its else-if clause at line 4 completed by `ending`.
+/// A loop holding a chain whose else-if, at line 4, `ending` completes.
 fn pick(ending: impl FnOnce(Node) -> Node) -> Outline {
     let condition = ternary((4, 20))
         .header([code()])
@@ -331,7 +355,7 @@ fn pick(ending: impl FnOnce(Node) -> Node) -> Outline {
     file([function("pick", 1).body([loop_("for", 2).body([block([chain])])])])
 }
 
-// S8: each expression is the body of a function.
+// Each expression is the body of a function.
 // (a && b) && c
 #[test_case(
     logical([and((1, 10))], [parens(pair(and((1, 3)))), code()]),
@@ -363,7 +387,7 @@ fn pick(ending: impl FnOnce(Node) -> Node) -> Outline {
     2 ; "starts_new_expression_inside_a_call_argument"
 )]
 // a ?? b || c, read as a ?? (b || c)
-#[test_case(block([code(), pair(or((1, 9)))]), 1 ; "charges_nothing_for_a_null_safe_operator")]
+#[test_case(block([code(), pair(or((1, 9)))]), 1 ; "charges_only_the_run_beside_a_null_safe_operator")]
 // ok && (x ? y : z)
 #[test_case(
     logical([and((1, 3))], [code(), parens(ternary((1, 9)).header([code()]).then([code()]).otherwise([code()]))]),
@@ -376,7 +400,7 @@ fn pick(ending: impl FnOnce(Node) -> Node) -> Outline {
 )]
 // a & b && c, on booleans
 #[test_case(
-    logical([and((1, 6))], [pair(word((1, 2), "&")), code()]),
+    logical([and((1, 6))], [pair(conjunction_spelled((1, 2), "&")), code()]),
     1 ; "runs_boolean_and_with_conjunctions"
 )]
 // a ^ b || c, on booleans
@@ -408,7 +432,7 @@ fn negation(inner: Node) -> Node {
 
 #[test]
 fn charges_nothing_for_code_around_functions() {
-    // S9: the `#if` and the field initializer lie outside every function.
+    // The `#if` and the field initializer lie outside every function.
     let level = block([ternary((2, 40))
         .header([logical([and((2, 30))], [code(), code()])])
         .then([code()])
@@ -424,9 +448,12 @@ fn charges_nothing_for_code_around_functions() {
 
 #[test]
 fn scores_faux_methods_of_a_faux_class_on_their_own() {
-    // S10: `Widget` plays a grouping's role (given), so its `||` run earns nothing.
+    // `Widget` only declares things and binds functions, so it stands in for a grouping, and
+    // its `||` run earns nothing.
     let outline = file([named_grouping("Widget", 1).holds(widget_members())]);
 
+    assert_function_evidence(&outline, "Widget > this.show", ["4 structural +1 if"]);
+    assert_function_evidence(&outline, "Widget > this.hide", ["7 structural +1 if"]);
     assert_scores(
         &outline,
         ["Widget > this.show @3: 1", "Widget > this.hide @6: 1"],
@@ -435,7 +462,7 @@ fn scores_faux_methods_of_a_faux_class_on_their_own() {
 
 #[test]
 fn scores_faux_class_with_logic_of_its_own_as_one_function() {
-    // S10's prediction: with an extra `if` among its statements, `Widget` is a function.
+    // With an `if` among its statements, `Widget` is a function.
     let mut members = widget_members();
     members.push(if_(9).header([code()]).then([code()]));
     let outline = file([function("Widget", 1).body(members)]);
@@ -460,7 +487,6 @@ fn widget_members() -> Vec<Node> {
 
 #[test]
 fn charges_else_of_a_loop_and_of_a_try_at_their_own_level() {
-    // S11
     let search = loop_("for", 2)
         .header([code()])
         .body([if_(3).header([code()]).then([jump_without_target()])])
@@ -470,7 +496,7 @@ fn charges_else_of_a_loop_and_of_a_try_at_their_own_level() {
         .else_clause(
             12,
             [block([logical(
-                [operator((13, 20), "or", Connective::Disjunction)],
+                [disjunction_spelled((13, 20), "or")],
                 [code(), code()],
             )])],
         );
@@ -495,10 +521,13 @@ fn charges_else_of_a_loop_and_of_a_try_at_their_own_level() {
 
 #[test]
 fn scores_comprehension_parts_as_the_loops_and_conditional_they_are() {
-    // S12: each `for` part is a loop whose body holds the parts after it and the produced
+    // Each `for` part is a loop whose body holds the parts after it and the produced
     // element; the comprehension claims only its first part.
     let filter = if_(5)
-        .header([logical([word((5, 20), "and")], [code(), code()])])
+        .header([logical(
+            [conjunction_spelled((5, 20), "and")],
+            [code(), code()],
+        )])
         .then([code()]);
     let comprehension =
         neutral_claiming([loop_("for", 3)
@@ -521,13 +550,48 @@ fn scores_comprehension_parts_as_the_loops_and_conditional_they_are() {
 }
 
 #[test]
+fn scores_generator_expression_like_the_loop_it_is() {
+    // any(v > limit for v in values)
+    let generator = neutral_claiming([loop_("for", 1).header([code()]).body([code()])]);
+    let outline = file([function("f", 1).body([block([code(), generator])])]);
+
+    assert_evidence(&outline, ["1 structural +1 for"]);
+}
+
+#[test]
+fn scores_comprehension_written_out_as_loops_the_same() {
+    // for row in rows:
+    //     for x in row:
+    //         if x > 0 and x % 2 == 0:
+    //             result.append(x)
+    let filter = if_(4)
+        .header([logical(
+            [conjunction_spelled((4, 18), "and")],
+            [code(), code()],
+        )])
+        .then([code()]);
+    let rows = loop_("for", 2)
+        .header([code()])
+        .body([loop_("for", 3).header([code()]).body([filter])]);
+    let outline = file([function("positives", 1).body([code(), rows, jump_without_target()])]);
+
+    assert_scores(&outline, ["positives @1: 7"]);
+}
+
+#[test]
 fn scores_each_test_of_a_suite_on_its_own_under_its_suite_path() {
-    // S13: the callbacks at lines 1 and 10 play a grouping's role (given).
+    // The callbacks at lines 1 and 10 only name values and register tests, so they stand in
+    // for groupings.
     let outline = file([grouping()
         .passed_to(1, "describe")
         .first_string("cart")
         .holds(suite_members())]);
 
+    assert_function_evidence(
+        &outline,
+        "describe 'cart' > it 'adds an item'",
+        ["8 structural +1 if", "8 fundamental +1 && (conjunction)"],
+    );
     assert_function_evidence(
         &outline,
         "describe 'cart' > describe 'checkout' > it 'pays'",
@@ -549,7 +613,7 @@ fn scores_each_test_of_a_suite_on_its_own_under_its_suite_path() {
 
 #[test]
 fn scores_suite_with_logic_of_its_own_as_one_function_summing_its_tests() {
-    // S13's first variant: a ternary at the outer callback's top level makes it a function.
+    // A ternary at the outer callback's top level is logic, so the callback is a function.
     let mut members = suite_members();
     members[0] = block([ternary((2, 30))
         .header([code()])
@@ -565,13 +629,13 @@ fn scores_suite_with_logic_of_its_own_as_one_function_summing_its_tests() {
 
 #[test]
 fn scores_suite_that_does_work_of_its_own_as_one_function_summing_its_tests() {
-    // S13's second variant: `setupServer();` at line 2 makes the outer callback a function.
-    let mut members = suite_members();
-    members[0] = block([code()]);
+    // Work of its own, such as `setupServer();` at line 2, makes the outer callback a function.
+    // The plain statement scores like the declaration it replaces: the difference is that
+    // the outline holds the callback as a function, not a grouping.
     let outline = file([arrow((1, 16))
         .passed_to(1, "describe")
         .first_string("cart")
-        .body([block(members)])]);
+        .body([block(suite_members())])]);
 
     assert_scores(&outline, ["describe 'cart' @1: 8"]);
 }

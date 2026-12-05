@@ -1,5 +1,6 @@
-//! Assertions on scores, with evidence written like the model's tables:
-//! `line kind +amount label (detail)`.
+//! Assertions on scores. Evidence is written one entry per string, `line kind +amount label`,
+//! then what the entry counts in parentheses: its levels, its connective, its target or its
+//! cycle.
 
 use crate::code_complexity::cognitive::kind::{Connective, Target};
 use crate::code_complexity::cognitive::outline::Outline;
@@ -12,8 +13,7 @@ pub fn assert_scores<const N: usize>(outline: &Outline, expected: [&str; N]) {
     assert_eq!(summary(&score(outline)), expected);
 }
 
-/// Asserts the evidence of the outline's only scored function, one entry per line, written like
-/// the model's tables: `line rule kind +amount label (detail)`.
+/// Asserts the evidence of the outline's only scored function, one entry per string.
 pub fn assert_evidence<const N: usize>(outline: &Outline, expected: [&str; N]) {
     assert_eq!(evidence(outline), expected);
 }
