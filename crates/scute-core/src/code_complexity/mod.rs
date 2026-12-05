@@ -26,7 +26,14 @@
 //! [`Evidence`](crate::Evidence) entries explaining what drives the score.
 
 mod check;
-#[cfg_attr(not(test), expect(dead_code, unused_imports))]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        unused_imports,
+        reason = "the scorer has no production caller yet"
+    )
+)]
 mod cognitive;
 mod grammar;
 mod java;

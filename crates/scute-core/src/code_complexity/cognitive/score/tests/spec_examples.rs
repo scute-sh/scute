@@ -1,7 +1,9 @@
-//! The worked examples of the Cognitive Complexity paper, as outlines, each expecting every
-//! increment the paper charges and the total it publishes. Each example numbers its own lines
-//! from 1. Where the paper says a function only stands in for a grouping, the outline makes it
-//! one.
+//! The worked examples of the Cognitive Complexity spec, as outlines, each expecting the
+//! increments and the total the spec gives. Two depart from it, and say so: `myMethod2` under
+//! `#if DEBUG`, where the spec charges the `#if` to the method, and the COBOL example, which the
+//! spec gives without a total and whose else-ifs it calls structural. Each example's lines
+//! count from 1 at its first line. Where the spec says a function only stands in for a grouping,
+//! the outline makes it one.
 
 use test_case::test_case;
 

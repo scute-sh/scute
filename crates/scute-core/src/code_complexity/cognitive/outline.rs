@@ -49,8 +49,9 @@ pub struct Mark {
 pub struct Element {
     pub kind: Kind<ElementId, FunctionId, Mark>,
     /// Children its kind doesn't claim: plain code at the element's own level. For a structure
-    /// that's its header, for a function its parameters, for a grouping everything it holds,
-    /// for a logical operator or parentheses its operands.
+    /// that's its header, for a function its header (parameters, default values, decorators it
+    /// doesn't claim), for a grouping everything it holds, for a logical operator or parentheses
+    /// its operands.
     pub rest: Vec<ElementId>,
 }
 

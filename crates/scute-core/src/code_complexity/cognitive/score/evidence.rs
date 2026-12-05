@@ -6,12 +6,14 @@ use std::fmt;
 use super::stack::Stack;
 use crate::code_complexity::cognitive::kind::{Connective, Label, Target};
 
+/// A function no function encloses, with its score and the increments that make it up.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionScore {
-    /// The named groupings around it, outermost first, then its own name, joined by ` > `:
-    /// `describe 'app' > it 'renders'`, `Cart > total`.
+    /// The named groupings around it, outermost first, then its own name, or the language's word
+    /// for it when nothing names it, joined by ` > `: `describe 'app' > it 'renders'`,
+    /// `Cart > total`.
     pub name: String,
-    /// The line its name is written on.
+    /// The line its name is written on, or its first token's when nothing names it.
     pub line: u32,
     /// The sum of its evidence's amounts.
     pub score: u64,
@@ -32,8 +34,8 @@ pub struct Evidence {
 /// What an increment is charged for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Increment {
-    /// A structure that breaks the flow and opens a level: a conditional, a ternary, a switch,
-    /// a loop, a catch clause.
+    /// A structure that breaks the flow and opens a level: an `if`, a ternary, a switch, a
+    /// loop, a catch clause.
     Structure,
     /// What a structure pays for its depth: one for each level around it.
     Nesting(Levels),
@@ -44,17 +46,21 @@ pub enum Increment {
     Run(Connective),
     /// A jump to a label, or across two levels or more.
     Jump(Target),
-    /// A call that leads back to the function charged: one shortest cycle, starting and
-    /// ending at that function.
+    /// The function's first call, in source order, that leads back to it, with a shortest cycle
+    /// through that call, starting and ending at the function.
     Recursion(Vec<FunctionRef>),
 }
 
-/// The four kinds of increment, by what they cost and whether they open a level.
+/// The four types of increment, by what they cost and whether they open a level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IncrementType {
+    /// A structure's +1. It opens a level and pays for its depth.
     Structural,
+    /// What a structure pays for its depth: one for each level around it.
     Nesting,
+    /// An else-if's or an else's +1. It opens a level but pays nothing for its depth.
     Hybrid,
+    /// A run's, a jump's or a recursion's +1. It opens no level.
     Fundamental,
 }
 
@@ -71,6 +77,7 @@ impl Evidence {
         }
     }
 
+    /// The type of increment this is.
     pub fn increment_type(&self) -> IncrementType {
         match self.increment {
             Increment::Structure => IncrementType::Structural,
