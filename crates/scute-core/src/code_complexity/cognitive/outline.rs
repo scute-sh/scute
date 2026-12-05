@@ -1,10 +1,13 @@
-//! The outline: a file's code as elements, the scorer's only input. Its `Debug` output reads as
-//! what each element is, so a surprising score can be explained by printing the outline.
+//! The outline: a file's code as elements, the scorer's only input. Its `Debug` output lists
+//! each element after its id, written `#n` as the scorer's messages write it, so a surprising
+//! score or a malformed outline can be explained by printing the outline.
+
+use std::fmt;
 
 use super::kind::{Kind, Label};
 
 /// An element, by its index in `Outline::elements`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ElementId(u32);
 
 /// The id of a `Function` element.
@@ -22,9 +25,15 @@ impl ElementId {
     }
 }
 
-impl std::fmt::Display for ElementId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for ElementId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "#{}", self.0)
+    }
+}
+
+impl fmt::Debug for ElementId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self, f)
     }
 }
 
@@ -65,7 +74,6 @@ pub struct Element {
 ///
 /// Ids are 32 bits wide, so an outline holds fewer than 2^32 elements. Children may sit in any
 /// order, since source order is read from positions.
-#[derive(Debug)]
 pub struct Outline {
     pub elements: Vec<Element>,
     /// The file's root element: code outside every function, and the functions and groupings
@@ -82,5 +90,55 @@ impl Outline {
     /// The id of every element, in order.
     pub fn ids(&self) -> impl Iterator<Item = ElementId> {
         (0..=u32::MAX).map(ElementId).take(self.elements.len())
+    }
+}
+
+impl fmt::Debug for Outline {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let elements = ById(self);
+        f.debug_struct("Outline")
+            .field("root", &self.root)
+            .field("elements", &elements)
+            .finish()
+    }
+}
+
+/// An outline's elements, each after its id.
+struct ById<'o>(&'o Outline);
+
+impl fmt::Debug for ById<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_map()
+            .entries(self.0.ids().zip(&self.0.elements))
+            .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::code_complexity::cognitive::kind::Neutral;
+
+    #[test]
+    fn prints_each_element_after_its_id_written_as_messages_write_it() {
+        let outline = Outline {
+            elements: vec![
+                Element {
+                    kind: Kind::Neutral(Neutral { parts: vec![] }),
+                    rest: vec![ElementId(1)],
+                },
+                Element {
+                    kind: Kind::Parentheses,
+                    rest: vec![],
+                },
+            ],
+            root: ElementId(0),
+        };
+
+        assert_eq!(
+            format!("{outline:?}"),
+            "Outline { root: #0, elements: {#0: Element { kind: Neutral(Neutral { parts: [] }), \
+             rest: [#1] }, #1: Element { kind: Parentheses, rest: [] }} }"
+        );
     }
 }
