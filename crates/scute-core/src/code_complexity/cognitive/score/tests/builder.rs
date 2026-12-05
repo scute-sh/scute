@@ -601,6 +601,24 @@ pub fn assert_function_evidence<const N: usize>(
     assert_eq!(evidence, expected, "evidence of {name}");
 }
 
+/// The labels of the levels of each nesting entry, outermost first, joined by ` > `.
+pub fn level_labels(function: &FunctionScore) -> Vec<String> {
+    function
+        .evidence
+        .iter()
+        .filter_map(|entry| match &entry.detail {
+            Detail::Nesting(levels) => Some(
+                levels
+                    .iter()
+                    .map(|l| l.label.to_string())
+                    .collect::<Vec<_>>()
+                    .join(" > "),
+            ),
+            _ => None,
+        })
+        .collect()
+}
+
 fn summary(scores: &[FunctionScore]) -> Vec<String> {
     scores
         .iter()

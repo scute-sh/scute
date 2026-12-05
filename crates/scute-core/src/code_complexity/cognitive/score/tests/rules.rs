@@ -1,5 +1,6 @@
 use super::builder::*;
 use crate::code_complexity::cognitive::kind::Connective;
+use crate::code_complexity::cognitive::score::score;
 
 mod r1_scope_and_ownership {
     use super::*;
@@ -230,6 +231,19 @@ mod r4_nesting_levels {
 
 mod r5_nesting_chains {
     use super::*;
+
+    #[test]
+    fn labels_each_level_with_the_words_of_the_structure_that_opened_it() {
+        let outline = file([function("f", 1).body([loop_("for", 2)
+            .body([lambda(3).body([if_(4).else_if(5, conditional(5, "if").then([if_(6)]))])])])]);
+
+        let scores = score(&outline);
+
+        assert_eq!(
+            level_labels(&scores[0]),
+            ["for > lambda", "for > lambda > else if"]
+        );
+    }
 
     #[test]
     fn nests_conditional_in_a_condition_only_as_deep_as_the_structure_it_decides() {

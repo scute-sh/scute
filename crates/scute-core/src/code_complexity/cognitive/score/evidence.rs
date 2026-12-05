@@ -53,6 +53,14 @@ pub enum IncrementKind {
 }
 
 impl Evidence {
+    /// 4.2: a nesting entry adds one per level it lists, any other entry adds 1.
+    fn is_consistent(&self) -> bool {
+        match &self.detail {
+            Detail::Nesting(levels) => !levels.is_empty() && self.amount as usize == levels.len(),
+            _ => self.amount == 1,
+        }
+    }
+
     /// C29, derived from the rule and the detail.
     pub fn kind(&self) -> IncrementKind {
         match (self.rule, &self.detail) {
@@ -100,6 +108,7 @@ pub fn assemble(facts: &Facts, walked: Walked) -> Vec<FunctionScore> {
     entries.sort_by_key(|entry| entry.at.byte);
     let mut owned: HashMap<FunctionId, Vec<Evidence>> = HashMap::new();
     for entry in entries {
+        debug_assert!(entry.evidence.is_consistent(), "{:?}", entry.evidence);
         owned.entry(entry.owner).or_default().push(entry.evidence);
     }
     walked
