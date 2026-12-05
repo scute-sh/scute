@@ -193,6 +193,23 @@ impl Graph {
         to: FunctionId,
         within: impl Fn(FunctionId) -> bool,
     ) -> Vec<FunctionId> {
+        let parents = self.search(from, to, within);
+        let mut path = vec![to];
+        while let Some(&parent) = parents.get(path.last().expect("a path has an end")) {
+            path.push(parent);
+        }
+        path.reverse();
+        path
+    }
+
+    /// Breadth first from `from` until `to`, through functions `within` allows: each function
+    /// reached, with the one it was first reached from.
+    fn search(
+        &self,
+        from: FunctionId,
+        to: FunctionId,
+        within: impl Fn(FunctionId) -> bool,
+    ) -> HashMap<FunctionId, FunctionId> {
         let mut parents = HashMap::new();
         let mut queue = VecDeque::from([from]);
         while let Some(f) = queue.pop_front() {
@@ -205,16 +222,9 @@ impl Graph {
                 .copied()
                 .filter(|&g| within(g) && g != from && !parents.contains_key(&g))
                 .collect();
-            for g in unseen {
-                parents.insert(g, f);
-                queue.push_back(g);
-            }
+            parents.extend(unseen.iter().map(|&g| (g, f)));
+            queue.extend(unseen);
         }
-        let mut path = vec![to];
-        while let Some(&parent) = parents.get(path.last().expect("a path has an end")) {
-            path.push(parent);
-        }
-        path.reverse();
-        path
+        parents
     }
 }
