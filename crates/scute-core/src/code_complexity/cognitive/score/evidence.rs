@@ -67,9 +67,19 @@ pub enum Increment {
     Run(Connective),
     /// A jump to a label, or across two levels or more.
     Jump(Target),
-    /// The function's first call, in source order, that leads back to it, with a shortest cycle
-    /// through that call, starting and ending at the function.
-    Recursion(Vec<FunctionRef>),
+    /// The function's first call, in source order, that leads back to it.
+    Recursion(Cycle),
+}
+
+/// How a recursive call leads back to the function that makes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Cycle {
+    /// A shortest cycle through the call, starting and ending at the function.
+    Traced(Vec<FunctionRef>),
+    /// No cycle traced: the function is one of `among` functions of the file that each lead to
+    /// all the others through their calls, more than
+    /// [`CYCLE_TRACING_LIMIT`](super::CYCLE_TRACING_LIMIT).
+    Untraced { function: FunctionRef, among: usize },
 }
 
 /// The four types of increment, by what they cost and whether they open a level.

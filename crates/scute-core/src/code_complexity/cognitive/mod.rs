@@ -54,8 +54,8 @@
 //! nested function is also made by every function around it. A function is on a cycle when its
 //! calls lead back to it, directly or through other functions of the file. It's charged at its
 //! first call, in source order, that leads back to it, and the evidence names a shortest cycle
-//! through that call. Between cycles of the same length, the one whose calls come first in
-//! source order wins.
+//! through that call, unless too many functions lead back to each other (see Limits). Between
+//! cycles of the same length, the one whose calls come first in source order wins.
 //!
 //! # Names
 //!
@@ -73,11 +73,20 @@
 //!
 //! # Limits
 //!
+//! Two limits keep the cost of scoring bounded on code no one writes by hand, such as generated
+//! code.
+//!
 //! Functions may nest [`FUNCTION_NESTING_LIMIT`](score::FUNCTION_NESTING_LIMIT) levels deep
-//! inside a scored function. A function whose functions nest deeper isn't scored: it's reported as not scored, with the reason, named and located like a
-//! scored one. The calls made inside it link nothing, so no recursion cycle runs through it or
-//! through any function in it. Every other function of the file is scored as usual. Other code
-//! nests as deep as it's written: else-if chains, logical expressions and blocks have no limit.
+//! inside a scored function. A function whose functions nest deeper isn't scored: it's reported
+//! as not scored, with the reason, named and located like a scored one. The calls made inside it
+//! link nothing, so no recursion cycle runs through it or through any function in it. Every other
+//! function of the file is scored as usual. Other code nests as deep as it's written: else-if
+//! chains, logical expressions and blocks have no limit.
+//!
+//! A cycle is traced through at most [`CYCLE_TRACING_LIMIT`](score::CYCLE_TRACING_LIMIT)
+//! functions that each lead to all the others through their calls. Past that, each of them is
+//! still charged its +1, at the same call, and the evidence says how many functions its call may
+//! lead back through instead of naming a cycle.
 
 pub mod kind;
 pub mod outline;

@@ -5,8 +5,8 @@
 use crate::code_complexity::cognitive::kind::{Connective, Target};
 use crate::code_complexity::cognitive::outline::Outline;
 use crate::code_complexity::cognitive::score::{
-    Evidence, FunctionRef, FunctionScore, Increment, IncrementType, Level, Levels, NotScoredReason,
-    Region, Scores, score,
+    Cycle, Evidence, FunctionRef, FunctionScore, Increment, IncrementType, Level, Levels,
+    NotScoredReason, Region, Scores, score,
 };
 
 /// What the scorer reports for an outline, which a test expects to be well formed.
@@ -107,7 +107,11 @@ fn render(entry: &Evidence) -> String {
         Increment::Nesting(levels) => format!("{line} ({})", nesting(levels)),
         Increment::Jump(Target::Named(label)) => format!("{line} (label {label})"),
         Increment::Jump(Target::Levels(levels)) => format!("{line} ({levels} levels)"),
-        Increment::Recursion(cycle_members) => format!("{line} ({})", cycle(cycle_members)),
+        Increment::Recursion(Cycle::Traced(members)) => format!("{line} ({})", cycle(members)),
+        Increment::Recursion(Cycle::Untraced { function, among }) => format!(
+            "{line} ({} @{} among {among} functions, untraced)",
+            function.name, function.line
+        ),
         Increment::Run(connective) => format!("{line} ({})", connective_name(*connective)),
     }
 }

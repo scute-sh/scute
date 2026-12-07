@@ -3,29 +3,30 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::code_complexity::cognitive::outline::FunctionId;
+use crate::code_complexity::cognitive::score::CYCLE_TRACING_LIMIT;
 use crate::code_complexity::cognitive::score::entry::Entry;
-use crate::code_complexity::cognitive::score::evidence::Increment;
+use crate::code_complexity::cognitive::score::evidence::{Cycle, FunctionRef, Increment};
 use crate::code_complexity::cognitive::score::malformed::MalformedOutline;
 use crate::code_complexity::cognitive::score::names::Name;
 use crate::code_complexity::cognitive::score::walk::CallMade;
 
 /// One entry for each function on a cycle, at its first call, in source order, that leads back
-/// to it, naming a shortest cycle through that call. A call is made by every function enclosing
-/// it, and it leads back to one of them when its target shares that function's component.
+/// to it. A call is made by every function enclosing it, and it leads back to one of them when
+/// its target shares that function's component.
 ///
-/// `functions` names every function the walk reached. A cycle through a function it doesn't
-/// name went through an element the walk never reached, and is reported as one.
+/// `functions` names every function the walk reached. A function on a cycle it doesn't name was
+/// reached through an element the walk never reached, and is reported as one.
 pub fn entries(
     calls: &[CallMade],
     functions: &HashMap<FunctionId, Name>,
 ) -> Result<Vec<Entry>, MalformedOutline> {
     let in_order = InSourceOrder::of(calls);
-    let cycles = Cycles::of(&in_order);
+    let components = Components::of(&in_order);
     let mut charged = HashSet::new();
     let mut entries = vec![];
     for (call, f) in in_order.made() {
-        if cycles.leads_back(call, f) && !charged.contains(&f) {
-            entries.push(cycles.entry(call, f, functions)?);
+        if components.leads_back(call, f) && !charged.contains(&f) {
+            entries.push(components.entry(call, f, functions)?);
             charged.insert(f);
         }
     }
@@ -50,22 +51,36 @@ impl<'c> InSourceOrder<'c> {
     }
 }
 
-/// The call graph with its strongly connected components.
-struct Cycles {
+/// The call graph with its strongly connected components: each function's component id, and
+/// how many functions each component holds.
+struct Components {
     graph: Graph,
-    components: HashMap<FunctionId, usize>,
+    of: HashMap<FunctionId, usize>,
+    sizes: HashMap<usize, usize>,
 }
 
-impl Cycles {
+impl Components {
     fn of(calls: &InSourceOrder) -> Self {
         let graph = Graph::new(calls);
-        let components = graph.components();
-        Self { graph, components }
+        let of = graph.components();
+        let mut sizes = HashMap::new();
+        for &component in of.values() {
+            *sizes.entry(component).or_default() += 1;
+        }
+        Self { graph, of, sizes }
     }
 
     fn same_component(&self, a: FunctionId, b: FunctionId) -> bool {
-        let component = self.components.get(&a);
-        component.is_some() && component == self.components.get(&b)
+        let component = self.of.get(&a);
+        component.is_some() && component == self.of.get(&b)
+    }
+
+    /// How many functions share `f`'s component, `f` included, when it's in the graph.
+    fn size(&self, f: FunctionId) -> Option<usize> {
+        self.of
+            .get(&f)
+            .and_then(|component| self.sizes.get(component))
+            .copied()
     }
 
     /// Whether `call`, made by `f`, leads back to `f`.
@@ -73,31 +88,54 @@ impl Cycles {
         self.same_component(call.target, f)
     }
 
-    /// The entry for `f`, at `call`, naming a shortest cycle through that call.
+    /// The entry for `f`, at `call`: a shortest cycle through that call, unless `f`'s component
+    /// holds more functions than the scorer traces a cycle through.
     fn entry(
         &self,
         call: &CallMade,
         f: FunctionId,
         functions: &HashMap<FunctionId, Name>,
     ) -> Result<Entry, MalformedOutline> {
-        let path = self
-            .graph
-            .shortest_path(call.target, f, |g| self.same_component(g, f));
-        let cycle = std::iter::once(f)
-            .chain(path)
-            .map(|g| {
-                functions
-                    .get(&g)
-                    .map(Name::reference)
-                    .ok_or(MalformedOutline::Unreached { id: g })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let cycle = match self.size(f) {
+            Some(among) if among > CYCLE_TRACING_LIMIT => Cycle::Untraced {
+                function: reference(f, functions)?,
+                among,
+            },
+            _ => Cycle::Traced(self.shortest_cycle(call, f, functions)?),
+        };
         Ok(Entry::at(
             call.owner,
             &call.mark,
             Increment::Recursion(cycle),
         ))
     }
+
+    /// A shortest cycle through `call`, made by `f`, starting and ending at `f`.
+    fn shortest_cycle(
+        &self,
+        call: &CallMade,
+        f: FunctionId,
+        functions: &HashMap<FunctionId, Name>,
+    ) -> Result<Vec<FunctionRef>, MalformedOutline> {
+        let path = self
+            .graph
+            .shortest_path(call.target, f, |g| self.same_component(g, f));
+        std::iter::once(f)
+            .chain(path)
+            .map(|g| reference(g, functions))
+            .collect()
+    }
+}
+
+/// `f` as a member of a recursion cycle, or the error of a function the walk never reached.
+fn reference(
+    f: FunctionId,
+    functions: &HashMap<FunctionId, Name>,
+) -> Result<FunctionRef, MalformedOutline> {
+    functions
+        .get(&f)
+        .map(Name::reference)
+        .ok_or(MalformedOutline::Unreached { id: f })
 }
 
 /// The file's call graph: an edge from one function to another for each call it makes that

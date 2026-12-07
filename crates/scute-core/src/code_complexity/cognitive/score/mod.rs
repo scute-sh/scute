@@ -12,8 +12,8 @@ mod walk;
 use std::collections::{HashMap, HashSet};
 
 pub use evidence::{
-    Evidence, FunctionRef, FunctionScore, Increment, IncrementType, Level, Levels, NotScored,
-    NotScoredReason, Region, ReportedName, Scores,
+    Cycle, Evidence, FunctionRef, FunctionScore, Increment, IncrementType, Level, Levels,
+    NotScored, NotScoredReason, Region, ReportedName, Scores,
 };
 pub use malformed::{Holder, MalformedOutline};
 
@@ -24,6 +24,11 @@ use walk::Scored;
 /// How many levels functions may nest inside a scored function. A function whose functions nest
 /// deeper isn't scored, which keeps the cost of the recursion bounded.
 pub const FUNCTION_NESTING_LIMIT: usize = 256;
+
+/// How many functions that each lead to all the others through their calls get a cycle traced
+/// through them. Past it, each of them is still charged, without a cycle, which keeps the cost of
+/// the recursion bounded.
+pub const CYCLE_TRACING_LIMIT: usize = 256;
 
 /// Every function of the outline that no function encloses, scored with its evidence or not
 /// scored with the reason, in source order, or what makes the outline impossible to score.
