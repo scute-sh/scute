@@ -108,10 +108,10 @@ fn render(entry: &Evidence) -> String {
         Increment::Jump(Target::Named(label)) => format!("{line} (label {label})"),
         Increment::Jump(Target::Levels(levels)) => format!("{line} ({levels} levels)"),
         Increment::Recursion(Cycle::Traced(members)) => format!("{line} ({})", cycle(members)),
-        Increment::Recursion(Cycle::Untraced { function, among }) => format!(
-            "{line} ({} @{} among {among} functions, untraced)",
-            function.name, function.line
-        ),
+        Increment::Recursion(Cycle::Untraced { function, called }) => {
+            let ends = cycle(&[function.clone(), called.clone()]);
+            format!("{line} ({ends} → … → {} @{})", function.name, function.line)
+        }
         Increment::Run(connective) => format!("{line} ({})", connective_name(*connective)),
     }
 }

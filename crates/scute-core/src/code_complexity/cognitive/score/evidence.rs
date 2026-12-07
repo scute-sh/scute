@@ -76,10 +76,13 @@ pub enum Increment {
 pub enum Cycle {
     /// A shortest cycle through the call, starting and ending at the function.
     Traced(Vec<FunctionRef>),
-    /// No cycle traced: the function is one of `among` functions of the file that each lead to
-    /// all the others through their calls, more than
-    /// [`CYCLE_TRACING_LIMIT`](super::CYCLE_TRACING_LIMIT).
-    Untraced { function: FunctionRef, among: usize },
+    /// The function and the one its call goes to, without the way back: more than
+    /// [`CYCLE_TRACING_LIMIT`](super::CYCLE_TRACING_LIMIT) functions of the file each lead to
+    /// all the others through their calls, too many to search through.
+    Untraced {
+        function: FunctionRef,
+        called: FunctionRef,
+    },
 }
 
 /// The four types of increment, by what they cost and whether they open a level.

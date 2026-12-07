@@ -85,8 +85,9 @@
 //!
 //! A cycle is traced through at most [`CYCLE_TRACING_LIMIT`](score::CYCLE_TRACING_LIMIT)
 //! functions that each lead to all the others through their calls. Past that, each of them is
-//! still charged its +1, at the same call, and the evidence says how many functions its call may
-//! lead back through instead of naming a cycle.
+//! still charged its +1, at the same call, and the evidence names only the cycle's ends: the
+//! function and the one its call goes to. A call straight back to its own function is always
+//! named in full.
 
 pub mod kind;
 pub mod outline;

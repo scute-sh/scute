@@ -50,14 +50,23 @@ fn traces_cycle_through_a_ring_of_as_many_functions_as_the_cycle_limit() {
 }
 
 #[test]
-fn charges_function_of_a_ring_past_the_cycle_limit_without_tracing_the_cycle() {
+fn charges_function_of_a_ring_past_the_cycle_limit_with_the_call_its_cycle_starts_with() {
     let outline = ring(CYCLE_TRACING_LIMIT + 1);
 
-    let untraced = format!(
-        "2 fundamental +1 f1(…) (f0 @1 among {} functions, untraced)",
-        CYCLE_TRACING_LIMIT + 1
+    assert_function_evidence(
+        &outline,
+        "f0",
+        ["2 fundamental +1 f1(…) (f0 @1 → f1 @4 → … → f0 @1)"],
     );
-    assert_function_evidence(&outline, "f0", [untraced.as_str()]);
+}
+
+#[test]
+fn traces_call_of_a_function_to_itself_in_a_ring_past_the_cycle_limit() {
+    let f0 = function(1, "f0").calling([(2, "f0"), (3, "f1")]);
+    let ring = ring_functions(CYCLE_TRACING_LIMIT + 1).skip(1);
+    let outline = file(std::iter::once(f0).chain(ring));
+
+    assert_function_evidence(&outline, "f0", ["2 fundamental +1 f0(…) (f0 @1 → f0 @1)"]);
 }
 
 #[test]
@@ -85,12 +94,17 @@ fn limit() -> u32 {
     u32::try_from(FUNCTION_NESTING_LIMIT).expect("the limit is a line count")
 }
 
-/// `size` functions, `f0` onwards, each calling the next one and the last calling `f0`.
+/// The outline of a file holding the ring of `size` functions.
 fn ring(size: usize) -> Outline {
-    file((0..size).map(|i| {
+    file(ring_functions(size))
+}
+
+/// `size` functions, `f0` onwards, each calling the next one and the last calling `f0`.
+fn ring_functions(size: usize) -> impl Iterator<Item = Node> {
+    (0..size).map(move |i| {
         let next = format!("f{}", (i + 1) % size);
         function(ring_line(i), &format!("f{i}")).calling([(ring_line(i) + 1, next.as_str())])
-    }))
+    })
 }
 
 /// The line the ring's `i`th function is written on, its call on the next one.

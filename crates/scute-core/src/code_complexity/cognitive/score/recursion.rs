@@ -88,8 +88,9 @@ impl Components {
         self.same_component(call.target, f)
     }
 
-    /// The entry for `f`, at `call`: a shortest cycle through that call, unless `f`'s component
-    /// holds more functions than the scorer traces a cycle through.
+    /// The entry for `f`, at `call`: a shortest cycle through that call, unless the call goes to
+    /// another function and `f`'s component holds more functions than the scorer traces a cycle
+    /// through.
     fn entry(
         &self,
         call: &CallMade,
@@ -97,9 +98,9 @@ impl Components {
         functions: &HashMap<FunctionId, Name>,
     ) -> Result<Entry, MalformedOutline> {
         let cycle = match self.size(f) {
-            Some(among) if among > CYCLE_TRACING_LIMIT => Cycle::Untraced {
+            Some(among) if among > CYCLE_TRACING_LIMIT && call.target != f => Cycle::Untraced {
                 function: reference(f, functions)?,
-                among,
+                called: reference(call.target, functions)?,
             },
             _ => Cycle::Traced(self.shortest_cycle(call, f, functions)?),
         };
