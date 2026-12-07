@@ -8,7 +8,7 @@ use crate::code_complexity::cognitive::kind::{
     Call, Conditional, ElsePart, Function, Grouping, Kind, Logical, Naming, Neutral, Ternary,
 };
 use crate::code_complexity::cognitive::outline::ElementId;
-use crate::code_complexity::cognitive::score::ReportedName;
+use crate::code_complexity::cognitive::score::{FUNCTION_NESTING_LIMIT, ReportedName};
 
 const DEPTH: u32 = 100_000;
 
@@ -129,10 +129,9 @@ fn reports_function_holding_a_hundred_thousand_nested_functions_that_call_themse
     }
     let outline = outline.function_holding(code);
 
-    assert_scores(
-        &outline,
-        ["f @1: not scored (functions nested deeper than 256 levels)"],
-    );
+    let not_scored =
+        format!("f @1: not scored (functions nested deeper than {FUNCTION_NESTING_LIMIT} levels)");
+    assert_scores(&outline, [not_scored.as_str()]);
 }
 
 #[test]

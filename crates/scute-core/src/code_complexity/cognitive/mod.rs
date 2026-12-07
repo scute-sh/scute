@@ -73,8 +73,8 @@
 //!
 //! # Limits
 //!
-//! Functions may nest 256 levels deep inside a scored function. A function whose functions nest
-//! deeper isn't scored: it's reported as not scored, with the reason, named and located like a
+//! Functions may nest [`FUNCTION_NESTING_LIMIT`](score::FUNCTION_NESTING_LIMIT) levels deep
+//! inside a scored function. A function whose functions nest deeper isn't scored: it's reported as not scored, with the reason, named and located like a
 //! scored one. The calls made inside it link nothing, so no recursion cycle runs through it or
 //! through any function in it. Every other function of the file is scored as usual. Other code
 //! nests as deep as it's written: else-if chains, logical expressions and blocks have no limit.

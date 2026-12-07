@@ -18,13 +18,7 @@ fn reports_function_whose_functions_nest_past_the_limit_as_not_scored_beside_its
         function(400, "g").body([if_(401)]),
     ]);
 
-    assert_scores(
-        &outline,
-        [
-            "g @400: 1",
-            "f @1: not scored (functions nested deeper than 256 levels)",
-        ],
-    );
+    assert_scores(&outline, ["g @400: 1", &nested_too_deep("f @1")]);
 }
 
 #[test]
@@ -37,13 +31,7 @@ fn charges_no_cycle_through_a_function_inside_one_that_isnt_scored() {
         function(400, "g").calling([(401, "h")]),
     ]);
 
-    assert_scores(
-        &outline,
-        [
-            "g @400: 0",
-            "f @1: not scored (functions nested deeper than 256 levels)",
-        ],
-    );
+    assert_scores(&outline, ["g @400: 0", &nested_too_deep("f @1")]);
 }
 
 /// `depth` lambdas, from line 2 down, each holding the next, the innermost holding `inner`.
@@ -51,6 +39,11 @@ fn nested_lambdas(depth: u32, inner: Node) -> Node {
     (2..depth + 2)
         .rev()
         .fold(inner, |held, line| lambda(line).body([held]))
+}
+
+/// How the function written `name @line` is reported when its functions nest past the limit.
+fn nested_too_deep(function: &str) -> String {
+    format!("{function}: not scored (functions nested deeper than {FUNCTION_NESTING_LIMIT} levels)")
 }
 
 fn limit() -> u32 {
