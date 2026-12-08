@@ -48,7 +48,9 @@ Why split it this way:
   spec's own examples are scorer tests, and property tests can wrap and reorder code in ways
   no grammar would.
 - **Adding a language adds an adapter.** Nothing under `cognitive/` changes, whatever the
-  language's constructs are.
+  language's constructs are. `crates/scute-core/tests/cognitive_scorer.rs` keeps it that way:
+  it fails when anything under `cognitive/`, tests included, names tree-sitter or reaches into
+  the crate outside the module.
 
 ## What an adapter decides
 
