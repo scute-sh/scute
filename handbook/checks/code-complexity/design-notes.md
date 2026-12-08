@@ -203,8 +203,9 @@ languages alike.
   `#if` would also charge it again to every other function inside it.
 - **Code that runs at initialization or when polled is a function.** Static and instance
   initializer blocks, JavaScript's class `static { }` and Rust's `async { }` and `gen { }`
-  blocks hold statements a reader takes as one unit, the way they read a function body. As neutral code, an initializer in a
-  file-level class would be charged to nobody and its logic would vanish.
+  blocks hold statements a reader takes as one unit, the way they read a function body. As
+  neutral code, an initializer in a file-level class would be charged to nobody and its logic
+  would vanish.
 
 ### Ignore shorthand
 
