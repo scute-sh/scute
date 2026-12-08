@@ -44,18 +44,26 @@ struct ScorerFile {
     text: String,
 }
 
+impl ScorerFile {
+    /// Each of its lines that `offends`, as `path:line: text`.
+    fn lines_where<'f, F>(&'f self, offends: &'f F) -> impl Iterator<Item = String> + 'f
+    where
+        F: Fn(&ScorerFile, &str) -> bool,
+    {
+        let numbered = self.text.lines().zip(1..);
+        numbered
+            .filter(move |(line, _)| offends(self, line))
+            .map(move |(line, number)| format!("{}:{number}: {}", self.path.display(), line.trim()))
+    }
+}
+
 /// Every line of the scorer's source that `offends`, as `path:line: text`.
 fn offending_lines(offends: impl Fn(&ScorerFile, &str) -> bool) -> Vec<String> {
-    let mut lines = vec![];
-    for file in scorer_files() {
-        for (index, line) in file.text.lines().enumerate() {
-            if offends(&file, line) {
-                let number = index + 1;
-                lines.push(format!("{}:{number}: {}", file.path.display(), line.trim()));
-            }
-        }
-    }
-    lines
+    let files = scorer_files();
+    files
+        .iter()
+        .flat_map(|file| file.lines_where(&offends))
+        .collect()
 }
 
 /// Every Rust file under the scorer's directory. Fails when there's none, so the tests can't
