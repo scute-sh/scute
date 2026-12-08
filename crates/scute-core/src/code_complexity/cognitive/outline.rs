@@ -39,13 +39,22 @@ impl fmt::Debug for ElementId {
 
 /// Where something is written. The byte offset orders the source, and the line is what gets
 /// reported, copied as it is.
+///
+/// Positions are the only source order there is. An element may sit away from where it's
+/// written, like a comprehension's produced element inside its last clause, and evidence still
+/// comes out in source order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Position {
+    /// Where it starts in the file's source text. It only orders things: every rule that reads
+    /// source order compares these offsets.
     pub byte: usize,
+    /// The line a reader sees in the report, counted from 1 like every line Scute reports.
     pub line: u32,
 }
 
-/// A location, with the language's words for what's written there.
+/// A location, with the language's words for what's written there: the label the evidence
+/// shows ('if', 'for...of', '&&'), a function's word for itself ('lambda'), or a name as
+/// written ('res.send').
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mark {
     pub at: Position,
@@ -53,14 +62,15 @@ pub struct Mark {
 }
 
 /// One element of the outline: what it is, the children it claims, and the rest of its
-/// children.
+/// children. A conditional claims its branches and else part in its kind, and its condition is
+/// in `rest`.
 #[derive(Debug)]
 pub struct Element {
     pub kind: Kind<ElementId, FunctionId, Mark>,
     /// Children its kind doesn't claim: plain code at the element's own level. For a structure
     /// that's its header, for a function its header (parameters, default values, decorators it
     /// doesn't claim), for a grouping everything it holds, for a logical operator or parentheses
-    /// its operands.
+    /// its operands, for a call its callee and arguments.
     pub rest: Vec<ElementId>,
 }
 
